@@ -49,7 +49,9 @@
 var BOTIGA = 'https://script.google.com/macros/s/AKfycbx3T4EjxOpf9WpPBaYu_PMOA2WC-3vECeqCW2AYCXelR_BszxR_3ZI2xsGdTVxCAa6r/exec';
 
 var q = new URLSearchParams(location.search), src = new URL(BOTIGA);
-['_x'].forEach(function (k) { if (q.get(k)) src.searchParams.set(k, q.get(k)); });
+['_x', 't'].forEach(function (k) { if (q.get(k)) src.searchParams.set(k, q.get(k)); });
+// El passi (t) només serveix una vegada: es treu de la barra d'adreces perquè no quedi a l'historial
+if (q.get('t')) try { history.replaceState(null, '', location.pathname); } catch (e) { }
 var app = document.getElementById('app'), splash = document.getElementById('splash');
 app.src = src.toString();
 app.onload = function () { splash.style.opacity = 0; setTimeout(function () { splash.remove(); }, 450); };
