@@ -1,0 +1,1294 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<script>
+/* v1 · App Monitors fora de Google (14/12/2026): imita google.script.run.
+   Lectures → torre del club (memòria ràpida). Escriptures → Apps Script directe. Si la torre falla → Apps Script directe. */
+(function () {
+  var API = "https://script.google.com/macros/s/AKfycbx3T4EjxOpf9WpPBaYu_PMOA2WC-3vECeqCW2AYCXelR_BszxR_3ZI2xsGdTVxCAa6r/exec";
+  var TORRE = "https://torre-cnn.tailadfdc2.ts.net/mon";
+  var LECT = { api_inici: 1, api_sessio: 1, api_mes: 1, api_dia: 1, api_equip: 1, api_avisos: 1, api_resum: 1, api_adminResum: 1, api_gastos: 1, api_formObs: 1, api_informes: 1 };
+  var NO_INV = { api_noms: 1, api_login: 1, api_loginPase: 1, api_obs: 1 };
+  var torreOk = null, prova = null;
+  function postJson(url, cos) {
+    return fetch(url, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(cos), redirect: "follow", credentials: "omit", cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); });
+  }
+  function ko() { torreOk = false; setTimeout(function () { torreOk = null; }, 60000); return false; }
+  function provaTorre() {
+    if (torreOk !== null) return Promise.resolve(torreOk);
+    if (prova) return prova;
+    var ctl = window.AbortController ? new AbortController() : null, tm = setTimeout(function () { if (ctl) ctl.abort(); }, 1500);
+    prova = fetch(TORRE.replace(/\/mon$/, "") + "/salut", { cache: "no-store", credentials: "omit", signal: ctl ? ctl.signal : undefined })
+      .then(function (r) { clearTimeout(tm); torreOk = r.ok; return torreOk; }, function () { clearTimeout(tm); return ko(); })
+      .then(function (x) { prova = null; return x; });
+    return prova;
+  }
+  function directe(cos) { return postJson(API, cos).catch(function () { return { ok: false, error: "No hi ha connexió. Torna-ho a provar." }; }); }
+  function envia(fn, args) {
+    var cos = { fn: fn, args: args };
+    if (!LECT[fn]) return directe(cos).then(function (r) {
+      if (torreOk && !NO_INV[fn] && args[0]) return postJson(TORRE, { fn: "_invalida", args: [args[0]] }).catch(function () {}).then(function () { return r; });
+      return r;
+    });
+    return provaTorre().then(function (ok) {
+      if (!ok) return directe(cos);
+      return postJson(TORRE, cos).catch(function () { ko(); return directe(cos); });
+    });
+  }
+  function runner(ok, err) {
+    return new Proxy({}, { get: function (_, nom) {
+      if (nom === "withSuccessHandler") return function (f) { return runner(f, err); };
+      if (nom === "withFailureHandler") return function (f) { return runner(ok, f); };
+      if (nom === "withUserObject") return function () { return runner(ok, err); };
+      return function () {
+        var args = Array.prototype.slice.call(arguments);
+        envia(String(nom), args).then(function (r) {
+          if (r && r.ok) { if (ok) ok(r.r); }
+          else { var e = new Error((r && r.error) || "Error"); if (err) err(e); else console.error(e); }
+        });
+      };
+    } });
+  }
+  window.google = { script: {
+    run: runner(null, null),
+    url: { getLocation: function (cb) { var p = {}; new URLSearchParams(location.search).forEach(function (v, k) { p[k] = v; }); setTimeout(function () { cb({ parameter: p, hash: location.hash.slice(1) }); }, 0); } },
+    host: { close: function () {}, setHeight: function () {}, setWidth: function () {} }
+  } };
+})();
+</script>
+
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitors CN Navàs</title>
+<style>
+  :root { --negro:#111111; --amarillo:#FFCC00; --amarillo2:#FFF4BF; --verde:#2E7D5B; --gris:#6B7280; --fondo:#F6F4EC; --rojo:#B91C1C; --naranja:#B45309; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--fondo); color:#111827; font-size:16px; }
+  header { background:var(--negro); color:#fff; border-bottom:4px solid var(--amarillo); padding:12px 16px; display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:5; }
+  header b { font-size:17px; color:var(--amarillo); } header small { opacity:.8; display:block; font-size:12px; }
+  header button { background:transparent; color:#fff; border:1px solid rgba(255,255,255,.5); border-radius:8px; padding:6px 10px; font-size:13px; }
+  main { padding:14px 16px 40px; max-width:560px; margin:0 auto; }
+  h2 { font-size:19px; margin:4px 0 12px; color:var(--negro); border-left:5px solid var(--amarillo); padding-left:8px; } h3 { font-size:15px; margin:16px 0 6px; }
+  .card { background:#fff; border-radius:14px; padding:14px; margin-bottom:12px; box-shadow:0 1px 2px rgba(0,0,0,.06); }
+  label { display:block; font-size:13px; color:var(--gris); margin:10px 0 4px; }
+  input, select, textarea { width:100%; padding:11px 12px; border:1px solid #D1D5DB; border-radius:10px; font-size:16px; background:#fff; font-family:inherit; }
+  .btn { display:block; width:100%; border:0; border-radius:12px; padding:15px; font-size:16px; font-weight:700; background:var(--negro); color:var(--amarillo); margin-top:10px; }
+  .btn.sec { background:#E5E7EB; color:#111827; } .btn.verde { background:var(--amarillo); color:var(--negro); box-shadow:0 2px 0 #C9A000; } .btn.nar { background:var(--naranja); }
+  .btn:disabled { opacity:.5; }
+  .grupo { border-left:8px solid var(--amarillo); }
+  .grupo .t { font-weight:700; font-size:17px; }
+  .ses { display:flex; align-items:center; gap:10px; width:100%; text-align:left; border:0; border-left:8px solid #9CA3AF; background:#fff; border-radius:12px; padding:12px; margin:6px 0; box-shadow:0 1px 2px rgba(0,0,0,.06); font-size:15px; }
+  .ses .hh { font-weight:800; min-width:52px; font-variant-numeric:tabular-nums; }
+  .ses small { display:block; color:var(--gris); font-size:12px; }
+  .ses .mon { margin-left:auto; font-size:11px; color:var(--gris); text-align:right; }
+  .franjaT { font-size:12px; font-weight:700; color:var(--gris); margin:12px 0 2px; text-transform:uppercase; letter-spacing:.04em; }
+  .leyenda { display:flex; flex-wrap:wrap; gap:6px; font-size:11px; margin:4px 0 8px; } .leyenda span { padding:2px 8px; border-radius:8px; } .grupo .h { color:var(--gris); font-size:14px; }
+  .hecho { color:var(--verde); font-weight:700; font-size:14px; margin-top:6px; }
+  .diaNav { display:flex; align-items:center; gap:8px; margin-bottom:12px; } .diaNav h2 { flex:1; margin:0; }
+  .diaNav button { width:42px; height:42px; border-radius:50%; border:0; background:var(--negro); color:var(--amarillo); font-size:24px; font-weight:800; line-height:1; flex:none; }
+  .diaNav button:disabled { opacity:.25; }
+  #cal { position:fixed; inset:0; background:rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center; z-index:19; padding:14px; }
+  #cal .box { background:#fff; border-radius:16px; padding:14px; max-width:420px; width:100%; border-top:6px solid var(--amarillo); }
+  .calHead { display:flex; align-items:center; justify-content:space-between; margin-bottom:8px; } .calHead b { font-size:17px; text-transform:capitalize; }
+  .calHead button { width:38px; height:38px; border-radius:50%; border:0; background:var(--negro); color:var(--amarillo); font-size:22px; font-weight:800; } .calHead button:disabled { opacity:.2; }
+  .calGrid { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; }
+  .calGrid .wd { text-align:center; font-size:12px; color:var(--gris); font-weight:700; padding:2px 0; }
+  .calGrid button { aspect-ratio:1; border:0; border-radius:10px; background:#F9FAFB; font-size:15px; font-weight:700; padding:0; display:flex; flex-direction:column; align-items:center; justify-content:center; line-height:1.1; }
+  .calGrid button small { font-size:10px; font-weight:600; color:var(--gris); }
+  .calGrid button.ok { background:#DCFCE7; color:#14532D; } .calGrid button.ko { background:#FEE2E2; color:var(--rojo); } .calGrid button.ab { background:#E5E7EB; color:#4B5563; } .calGrid button.cp { background:#DBEAFE; color:#1E40AF; } .calGrid button.fe { background:#F3E8FF; color:#6B21A8; } .calGrid button.es { background:#FEF3C7; color:#92400E; }
+  .calGrid button.hoy { box-shadow:inset 0 0 0 3px var(--amarillo); } .calGrid button.sel { outline:3px solid var(--negro); }
+  .calGrid button:disabled { opacity:.3; }
+  #modal { position:fixed; inset:0; background:rgba(0,0,0,.45); display:flex; align-items:center; justify-content:center; z-index:20; padding:20px; }
+  #modal .box { background:#fff; border-radius:16px; padding:18px; max-width:420px; width:100%; border-top:6px solid var(--amarillo); font-size:16px; }
+  #modal .fila { margin-top:14px; }
+  .menu { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .meses { display:flex; gap:6px; overflow-x:auto; padding-bottom:6px; margin-bottom:8px; }
+  .meses button { flex:none; border:1px solid #D1D5DB; background:#fff; border-radius:18px; padding:8px 12px; font-size:13px; font-weight:600; }
+  .meses button.on { background:var(--negro); color:var(--amarillo); border-color:var(--negro); }
+  .tabla { width:100%; border-collapse:collapse; font-size:14px; } .tabla td { padding:7px 4px; border-bottom:1px solid #F3F4F6; } .tabla td:last-child { text-align:right; font-variant-numeric:tabular-nums; }
+  .tabla tr.tot td { font-weight:800; font-size:16px; border-top:2px solid var(--negro); border-bottom:0; }
+  .estado { display:inline-block; font-size:12px; font-weight:700; padding:3px 8px; border-radius:10px; }
+  .estado.p { background:var(--amarillo2); color:#5C4A00; } .estado.ok { background:#DCFCE7; color:#14532D; } .estado.rev { background:#FEE2E2; color:var(--rojo); }
+  .aviso { background:var(--negro); color:#fff; border-radius:14px; padding:14px; margin-bottom:12px; border-left:8px solid var(--amarillo); }
+  .aviso b { color:var(--amarillo); }
+  .menu button { border:0; background:#fff; border-radius:12px; padding:14px 6px; font-size:13px; box-shadow:0 1px 2px rgba(0,0,0,.06); }
+  .menu button { border-top:4px solid var(--amarillo) !important; } .menu button b { display:block; font-size:24px; margin-bottom:4px; }
+  .ned { display:flex; align-items:center; justify-content:space-between; padding:12px; border-radius:10px; margin:5px 0; background:#DCFCE7; border:1px solid #86EFAC; user-select:none; }
+  .ned.no { background:#FEF2F2; border-color:#FECACA; color:#7F1D1D; text-decoration:line-through; }
+  .ned .e { font-size:20px; } .ned small { display:block; color:var(--gris); font-size:12px; text-decoration:none; }
+  .chip { display:inline-block; font-size:11px; padding:2px 6px; border-radius:6px; background:#FEF3C7; color:#92400E; margin-left:6px; text-decoration:none; }
+  .franja { display:flex; align-items:center; justify-content:space-between; padding:11px 12px; border:1px solid #E5E7EB; border-radius:10px; margin:6px 0; background:#fff; user-select:none; }
+  .franja.on { background:#DCFCE7; border-color:#86EFAC; font-weight:700; }
+  .tick { width:26px; height:26px; border-radius:7px; border:2px solid #9CA3AF; display:flex; align-items:center; justify-content:center; font-size:16px; }
+  .contador { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:12px; background:#111; color:#fff; border-radius:12px; padding:10px 14px; margin:0 0 10px; box-shadow:0 2px 6px rgba(0,0,0,.15); }
+  .contador .num { background:#FFCC00; color:#111; font-weight:900; font-size:22px; border-radius:10px; padding:4px 12px; }
+  .contador small { color:#D1D5DB; }
+  .franja.on .tick { background:var(--verde); border-color:var(--verde); color:#fff; }
+  /* solo 15 min: la media hora pintada a medias + etiqueta amarilla */
+  .franja.mig { background:linear-gradient(90deg,#DCFCE7 0 50%,#FFFBEA 50% 100%); border-color:#F5C400; border-width:2px; }
+  .franja.mig .tick { background:linear-gradient(90deg,var(--verde) 0 50%,#fff 50% 100%); border-color:var(--verde); color:transparent; }
+  .p15 { display:inline-block; background:#F5C400; color:#111; font-weight:800; font-size:13px; border-radius:999px; padding:2px 10px; margin-left:8px; vertical-align:middle; }
+  .llegenda { display:flex; gap:14px; flex-wrap:wrap; font-size:13px; color:var(--gris); margin:8px 0 4px; align-items:center; }
+  .llegenda .tick { width:20px; height:20px; display:inline-flex; margin-right:4px; vertical-align:middle; font-size:13px; }
+  .resum { display:flex; justify-content:space-between; align-items:center; font-size:15px; }
+  .link { background:none; border:0; color:var(--negro); font-weight:700; font-size:14px; padding:6px 0; text-decoration:underline; }
+  .opc { display:flex; flex-wrap:wrap; gap:6px; } .opc button { border:1px solid #D1D5DB; background:#fff; border-radius:20px; padding:9px 12px; font-size:14px; }
+  .opc button.on { background:var(--negro); color:var(--amarillo); border-color:var(--negro); }
+  .msg { padding:10px 12px; border-radius:10px; font-size:14px; margin:8px 0; }
+  .msg.err { background:#FEE2E2; color:var(--rojo); } .msg.ok { background:#DCFCE7; color:#14532D; } .msg.info { background:var(--amarillo2); color:#5C4A00; }
+  .fila { display:flex; gap:8px; } .fila > * { flex:1; }
+  .g { border-bottom:1px solid #F3F4F6; padding:9px 0; font-size:14px; display:flex; justify-content:space-between; gap:8px; }
+  .g small { color:var(--gris); display:block; } .g button { border:0; background:#FEE2E2; color:var(--rojo); border-radius:8px; padding:4px 8px; }
+  .inf4 { gap:4px; flex-wrap:nowrap; } .inf4 button { flex:1; padding:8px 2px; font-size:12.5px; border-radius:10px; }
+  .q { margin-bottom:14px; } .q .tit { font-weight:600; font-size:15px; margin-bottom:6px; } .q .tit i { color:var(--rojo); font-style:normal; }
+  .hide { display:none !important; }
+  .logo { text-align:center; margin:30px 0 14px; } .logo div { font-size:46px; } .logo b { color:var(--negro); font-size:20px; }
+  .escut { width:84px; height:84px; border-radius:50%; background:var(--negro); color:var(--amarillo); display:flex !important; align-items:center; justify-content:center; margin:0 auto 10px; font-weight:900; font-size:26px !important; letter-spacing:1px; border:4px solid var(--amarillo); box-shadow:0 0 0 3px var(--negro); }
+  .franja .tag { font-size:11px; color:var(--gris); margin-left:6px; font-weight:400; }
+  #cargando { position:fixed; inset:0; background:rgba(255,255,255,.6); display:flex; align-items:center; justify-content:center; z-index:9; font-weight:700; color:var(--negro); }
+  .sugs{display:flex;flex-direction:column;gap:4px;margin:4px 0 8px}
+  .sugs button{text-align:left;padding:9px 12px;border-radius:10px;border:1px solid #E5E7EB;background:#FFFBEB;font-size:15px;color:#111827}
+  .sugs button b{color:#000}
+</style>
+</head>
+<body>
+<div id="cargando" class="hide">Un momento…</div>
+<div id="cal" class="hide" onclick="if(event.target===this)ocultar('cal')"><div class="box">
+  <div class="calHead"><button onclick="calMes(-1)" id="cPrev">‹</button><b id="cTit"></b><button onclick="calMes(1)" id="cNext">›</button></div>
+  <div class="calGrid" id="cGrid"></div>
+  <div class="leyenda" style="margin-top:10px"><span style="background:#DCFCE7">✓ apuntado</span><span style="background:#FEE2E2">sin apuntar</span><span style="background:#E5E7EB">🚫 no vine</span><span style="background:#DBEAFE">🏆 fuera con el club</span><span style="background:#DCFCE7">🏆 h = competición / gastos</span><span style="background:#DCFCE7">⏱ h = fuera de la graella</span><span style="background:#F3E8FF">🎉 festivo</span><span style="background:#FEF3C7">⭐ semana especial / acto</span><span style="border:2px solid var(--amarillo)">hoy</span></div>
+  <button class="btn sec" onclick="ocultar('cal')">Cerrar</button>
+</div></div>
+<div id="modal" class="hide"><div class="box"><div id="mTxt"></div><div class="fila"><button class="btn sec" id="mNo">Cancelar</button><button class="btn" id="mSi">Aceptar</button></div></div></div>
+<header id="hdr" class="hide"><button id="bHoy" class="hide" onclick="volverHoy()" style="margin-right:10px">← Hoy</button><div style="flex:1"><b>Monitors CN Navàs</b><small id="quien"></small></div><button onclick="salir()">Salir</button></header>
+<main>
+
+  <!-- ENTRAR -->
+  <section id="s-login">
+    <div class="logo"><img src="https://cnnavas.github.io/monitors/icon-512.png" alt="Monitors CNN" style="width:150px;height:150px;display:block;margin:0 auto 10px;border-radius:28px;box-shadow:0 4px 14px rgba(0,0,0,.25)"><b>Monitors · CN Navàs</b></div>
+    <div class="card">
+      <label>Quién eres</label><select id="lnom"><option value="">Cargando…</option></select>
+      <label>PIN</label><input id="lpin" type="password" inputmode="numeric" maxlength="8" autocomplete="off">
+      <div id="lmsg"></div>
+      <button class="btn" onclick="entrar()">Entrar</button>
+    </div>
+  </section>
+
+  <!-- HOY -->
+  <section id="s-hoy" class="hide">
+    <div class="diaNav"><button id="dPrev" onclick="cambiaDia(-1)" aria-label="Día anterior">‹</button><h2 id="hoyTit" onclick="abrirCal()" style="cursor:pointer">Hoy</h2><button id="dNext" onclick="cambiaDia(1)" aria-label="Día siguiente">›</button></div>
+    <div id="hoyPasado"></div>
+    <div id="hoyAbs"></div>
+    <div id="hoyAviso"></div>
+    <div id="hoyGrupos"></div>
+    <div class="menu">
+      <button onclick="abrirOtro()"><b>➕</b>Otro grupo / particular</button>
+      <button onclick="abrirHoras()"><b>🕒</b>Ajustar horas</button>
+      <button onclick="abrirGastos()"><b>🧾</b>Gastos</button>
+      <button onclick="abrirResumen()"><b>📊</b>Mi resumen del mes</button>
+      <button onclick="abrirInformes()"><b>📝</b>Informes de cursets</button>
+      <button id="bEquip" class="hide" onclick="abrirEquipo()"><b>👥</b>Equipo del día</button>
+      <button id="bAvis" class="hide" onclick="abrirAvisos()"><b>🔕</b>Avisos de faltas</button>
+      <button id="bAdmin" class="hide" onclick="abrirAdmin()"><b>📩</b>Enviar resúmenes</button>
+    </div>
+  </section>
+
+  <!-- OTRO GRUPO -->
+  <section id="s-otro" class="hide">
+    <h2>¿Qué sesión has hecho?</h2>
+    <div class="card">
+      <label>Día</label><input id="oFecha" type="date" onchange="pintaOtro()">
+      <div class="leyenda" id="oLey"></div>
+      <div id="oLista"></div>
+      <button class="ses" style="border-left-color:var(--negro)" onclick="abrirSesion(INI.part, val('oFecha'))"><span class="hh">➕</span><div>Otra clase particular / otra cosa<small>Escribes los nombres a mano</small></div></button>
+      <button class="btn sec" onclick="ir('hoy')">Volver</button>
+    </div>
+  </section>
+
+  <!-- SESIÓN: paso 1 lista + horas -->
+  <section id="s-ses" class="hide">
+    <h2 id="sTit"></h2>
+    <div id="sAviso"></div>
+    <div class="card" id="sCardLlista">
+      <div id="sLlistaTit" style="font-size:14px;color:var(--gris)">Toca a los que <b>NO</b> han venido:</div>
+      <div id="sLlista"></div>
+      <div id="sNous"></div>
+      <button class="link" onclick="nuevoNino()">+ Otro / niño nuevo</button>
+      <div id="sNuevo" class="hide" style="border-top:1px solid #E5E7EB;margin-top:6px;padding-top:6px">
+        <label id="nNomLbl">Nombre y apellido</label><input id="nNom" autocomplete="off"><datalist id="nLista"></datalist>
+        <div id="nTipos" class="opc" style="margin-top:8px"></div>
+        <div id="nTelBox"><label>Teléfono de la familia <span style="color:var(--gris);font-weight:normal">(opcional, para enviarles el formulario)</span></label><input id="nTel" type="tel" inputmode="tel" autocomplete="off"></div>
+        <div class="fila"><button class="btn sec" onclick="ocultar('sNuevo')">Cancelar</button><button class="btn" onclick="anadirNino()">Añadir</button></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="resum"><span>🕒 Tus horas de hoy: <b id="sHorasTxt"></b></span><button class="link" onclick="toggle('sHoras')">Cambiar</button></div>
+      <button class="btn sec" style="margin-top:8px" onclick="soloParte()">✂️ Solo he estado una parte del grupo</button>
+      <div style="font-size:12px;color:var(--gris);margin-top:4px">Cuenta todos tus grupos del día. Si te has ido antes (o has llegado más tarde), quita las medias horas que no has estado. La lista de asistencia se guarda igual.</div>
+      <div id="sHoras" class="hide"></div>
+    </div>
+    <button class="btn verde" id="bSig" onclick="paso2()">Siguiente →</button>
+    <button class="btn sec" onclick="ir('hoy')">Volver</button>
+  </section>
+
+  <!-- SESIÓN: paso 2 ¿cómo ha ido? -->
+  <section id="s-com" class="hide">
+    <h2>¿Cómo ha ido?</h2>
+    <button class="btn verde" onclick="abrirForm()">📝 Observacions de la sessió<small style="display:block;font-weight:500;font-size:13px;margin-top:2px">Cómo ha ido la clase, si alguien se ha hecho daño…</small></button>
+    <button class="btn sec" onclick="confirmar(null)">👍 Todo bien · solo guardar</button>
+    <button class="btn sec" onclick="ir('ses')">← Volver a la lista</button>
+  </section>
+
+  <!-- SESIÓN: formulario de observaciones -->
+  <section id="s-form" class="hide">
+    <h2>Observacions de la sessió</h2>
+    <div class="card" id="fCampos"></div>
+    <div id="fMsg"></div>
+    <button class="btn verde" onclick="enviarForm()">Enviar y guardar</button>
+    <button class="btn sec" onclick="ir('com')">← Volver</button>
+  </section>
+
+  <!-- HECHO -->
+  <section id="s-fin" class="hide">
+    <div class="logo"><div class="escut">✓</div><b>¡Guardado!</b></div>
+    <div class="card" id="finTxt"></div>
+    <button class="btn" onclick="volverHoy()">Volver a Hoy</button>
+  </section>
+
+  <!-- AJUSTAR HORAS -->
+  <section id="s-horas" class="hide">
+    <h2>Ajustar horas</h2>
+    <div class="card">
+      <label>Día</label><input id="hFecha" type="date" onchange="cargaDia()">
+      <div id="hInfo"></div>
+      <div id="hFranjas"></div>
+      <button class="btn verde" id="hGuardar" onclick="guardaDia()">Guardar</button>
+    </div>
+    <div class="card">
+      <h3 style="margin-top:0">🌅 Horas fuera de la graella</h3>
+      <div style="font-size:13px;color:var(--gris)">Para una sesión en otro horario: por la mañana, un festivo, una doble sesión… Si la sesión de la tarde no se ha hecho, quítala arriba (toca sus medias horas hasta dejarlas vacías) y pulsa «Guardar».</div>
+      <div id="hForaLista"></div>
+      <div class="fila"><div><label>Desde</label><input id="hDe" type="time" step="900"></div><div><label>Hasta</label><input id="hFins" type="time" step="900"></div></div>
+      <label>Qué has hecho <span style="color:var(--gris);font-weight:normal">(opcional)</span></label><input id="hNota" maxlength="120" placeholder="Ej.: entreno de grans por la mañana (festivo)">
+      <div id="hForaMsg"></div>
+      <button class="btn" onclick="guardaFora()">➕ Añadir estas horas</button>
+    </div>
+    <button class="btn sec" onclick="ir('hoy')">Volver</button>
+  </section>
+
+  <!-- EQUIPO (admins) -->
+  <section id="s-avisos" class="hide">
+    <h2>🔕 Avisos de faltas</h2>
+    <div class="card">
+      <div style="font-size:13px;color:var(--gris);margin-bottom:8px">Cuando una familia avisa de que no vendrá, apúntalo aquí: al monitor le sale en «Hoy» y en la lista ya aparece como avisado.</div>
+      <label>Día</label><input id="avFecha" type="date">
+      <label>Nadador/a</label><input id="avNom" autocomplete="off" placeholder="Empieza a escribir el nombre…" oninput="sugAvis()" onfocus="sugAvis()"><div id="avSug" class="sugs"></div>
+      <label>Motivo <span style="color:var(--gris);font-weight:normal">(opcional y corto, sin detalles de salud: «viaje», «examen», «no se encuentra bien»…)</span></label><input id="avMotiu" maxlength="80">
+      <div id="avMsg"></div>
+      <button class="btn" onclick="guardaAviso()">🔕 Guardar aviso</button>
+    </div>
+    <h3 style="margin:16px 0 8px">Próximos avisos</h3>
+    <div class="card" id="avLlista"></div>
+    <button class="btn sec" onclick="volverHoy()">Volver</button>
+  </section>
+
+  <section id="s-equip" class="hide">
+    <div class="diaNav"><button onclick="equipoDia(-1)">‹</button><h2 id="eqTit">Equipo</h2><button onclick="equipoDia(1)">›</button></div>
+    <div id="eqSes"></div>
+    <h3>Próximas ausencias</h3>
+    <div class="card" id="eqProx"></div>
+    <button class="btn sec" onclick="volverHoy()">Volver</button>
+  </section>
+
+  <!-- RESUMEN -->
+  <section id="s-resum" class="hide">
+    <h2>Mi resumen</h2>
+    <div class="meses" id="rMeses"></div>
+    <div id="rVal"></div>
+    <div class="card" id="rDatos"></div>
+    <div class="card"><h3 style="margin-top:0">Horas por semana</h3><table class="tabla" id="rSem"></table></div>
+    <div style="font-size:12px;color:var(--gris);margin-bottom:10px">Sale de la hoja de horas y de tus gastos. Si algo no cuadra, avisa a Ilona.</div>
+    <button class="btn sec" onclick="volverHoy()">Volver</button>
+  </section>
+
+  <!-- ADMIN: ENVIAR RESÚMENES -->
+  <section id="s-admin" class="hide">
+    <h2>Enviar resúmenes</h2>
+    <div class="meses" id="aMeses"></div>
+    <div class="card">
+      <table class="tabla" id="aTabla"></table>
+      <label>Mensaje para todos (opcional)</label>
+      <textarea id="aMsg" rows="2" placeholder="Ej.: Este es el importe que cobraréis de noviembre. Revisadlo antes del día 30."></textarea>
+      <div id="aInfo"></div>
+      <button class="btn verde" onclick="enviarResumen()">📩 Enviar a todos</button>
+      <button class="btn hide" id="aWa" style="background:#25D366;color:#fff" onclick="waGrupo()">💬 Avisar al grupo de WhatsApp</button>
+    </div>
+    <div style="font-size:12px;color:var(--gris);margin-bottom:10px">Se puede enviar antes de que acabe el mes (con lo apuntado hasta hoy) y volver a enviar si cambia: se guarda en la hoja «Validacions».</div>
+    <button class="btn sec" onclick="volverHoy()">Volver</button>
+  </section>
+
+  <!-- INFORMES DE CURSETS -->
+  <section id="s-inf" class="hide">
+    <h2>📝 Informes de cursets</h2>
+    <div id="infCab" style="font-size:13px;color:var(--gris);margin-bottom:8px"></div>
+    <div id="infGrups"></div>
+    <button class="btn sec" onclick="volverHoy()">Volver</button>
+  </section>
+  <section id="s-inflli" class="hide">
+    <h2 id="ilTit"></h2>
+    <div id="ilSub" style="font-size:13px;color:var(--gris);margin:-6px 0 10px"></div>
+    <button class="btn verde" id="ilSeg" onclick="infSeguent()">▶️ Empezar por el primero pendiente</button>
+    <div class="card" id="ilNens" style="margin-top:10px"></div>
+    <button class="btn sec" onclick="pintaInfGrups();ir('inf')">← Todos los grupos</button>
+  </section>
+  <section id="s-infnen" class="hide">
+    <div class="diaNav"><button id="inPrev" onclick="infMou(-1)" aria-label="Anterior">‹</button><h2 id="inTit" style="font-size:17px"></h2><button id="inNext" onclick="infMou(1)" aria-label="Siguiente">›</button></div>
+    <div id="inSub" style="font-size:13px;color:var(--gris);margin:-6px 0 10px"></div>
+    <div class="card" id="inCrits"></div>
+    <div class="card"><label style="margin-top:0">Observación para la familia <span style="font-weight:normal">(opcional, 1-2 frases en catalán)</span></label><textarea id="inObs" rows="2" maxlength="300" placeholder="Ex.: Molt bona actitud, ha perdut la por a saltar."></textarea></div>
+    <div id="inMsg"></div>
+    <button class="btn verde" onclick="infDesa(1)">💾 Guardar y siguiente →</button>
+    <button class="btn sec" onclick="infDesa(0)">💾 Guardar y volver a la lista</button>
+    <button class="btn sec" onclick="infGrup(INFG)">← Lista sin guardar</button>
+  </section>
+
+  <!-- GASTOS -->
+  <section id="s-gastos" class="hide">
+    <h2>Gastos y horas extra</h2>
+    <div class="card">
+      <label>Día</label><input id="gFecha" type="date">
+      <label>Concepto</label><select id="gConcepte"></select>
+      <label>¿Quién lo ha pagado?</label>
+      <div class="fila" id="gPaga">
+        <button type="button" class="btn sec on" id="gPagaYo" onclick="pagaPor(false)" style="padding:11px;font-size:14px;margin:0">💶 Yo<br><small>me lo devuelve el club</small></button>
+        <button type="button" class="btn sec" id="gPagaClub" onclick="pagaPor(true)" style="padding:11px;font-size:14px;margin:0">💳 Tarjeta del club<br><small>solo guardar el tiquet</small></button>
+      </div>
+      <div id="gClubInfo" class="msg info hide" style="font-size:13px">💳 No se te pagará nada por este tiquet: se guarda para cuadrarlo con el banco. Pon la foto y, si puedes, el importe.</div>
+      <label>Detalle (competición, lugar…)</label><input id="gDetall">
+      <div class="fila">
+        <div><label>Horas extra</label><input id="gHores" inputmode="decimal"></div>
+        <div><label>Km</label><input id="gKm" inputmode="decimal"></div>
+        <div><label id="gTiqL">Tiquet €</label><input id="gTiq" inputmode="decimal"></div>
+      </div>
+      <label>Foto o PDF del tiquet (opcional)</label><input id="gFile" type="file" accept="image/*,application/pdf">
+      <label>Notas</label><input id="gNotes">
+      <div id="gMsg"></div>
+      <button class="btn verde" onclick="guardaGasto()">Guardar gasto</button>
+      <button class="btn sec" onclick="ir('hoy')">Volver</button>
+    </div>
+    <h3>Tus últimos gastos</h3>
+    <div class="card" id="gLista"></div>
+  </section>
+</main>
+
+<script>
+var TOK = null, NOM = '', INI = null, S = null, FORM = null;
+var DIAS = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado'];
+
+// ---------- utilidades
+function $(id){ return document.getElementById(id); }
+// ventanas propias (las del navegador salen con un texto raro de Google)
+function modal(txt, conCancelar, fnSi){
+  $('mTxt').innerHTML = esc(txt).replace(/\n/g, '<br>'); $('mNo').classList.toggle('hide', !conCancelar); $('mSi').classList.remove('hide');
+  $('mSi').textContent = conCancelar ? 'Sí' : 'Vale'; $('mNo').textContent = conCancelar ? 'No' : '';
+  $('mSi').onclick = function(){ ocultar('modal'); if (fnSi) fnSi(); }; $('mNo').onclick = function(){ ocultar('modal'); };
+  mostrar('modal');
+}
+function confirma(txt, fn){ modal(txt, true, fn); }
+window.alert = function(t){ modal(String(t), false); };
+function val(id){ return $(id).value; }
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function norm(s){ return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9 ]+/g,' ').replace(/\s+/g,' ').trim(); }
+function ocultar(id){ $(id).classList.add('hide'); } function mostrar(id){ $(id).classList.remove('hide'); }
+function toggle(id){ $(id).classList.toggle('hide'); }
+function ir(s){ document.querySelectorAll('main > section').forEach(function(x){ x.classList.toggle('hide', x.id !== 's-' + s); });
+  var b = document.getElementById('bHoy'); if (b) b.classList.toggle('hide', s === 'hoy' || s === 'login'); window.scrollTo(0,0); }
+function msg(id, t, tipo){ $(id).innerHTML = t ? '<div class="msg ' + (tipo||'err') + '">' + esc(t) + '</div>' : ''; }
+function fechaTxt(iso){ var p = iso.split('-'), d = new Date(+p[0], +p[1]-1, +p[2]); return DIAS[d.getDay()] + ' ' + p[2] + '/' + p[1]; }
+var SOLO_LEER = /^api_(sessio|inici|mes|dia|equip|avisos|resum|adminResum|gastos|formObs|login|informes)$/;
+function call(fn){
+  var args = Array.prototype.slice.call(arguments, 1);
+  if (!SOLO_LEER.test(fn)) { PRE = {}; PRE_GEN++; }               // algo cambia (guardar, horas…): las listas precargadas ya no valen
+  if (CALL_QUIET) CALL_QUIET = false; else mostrar('cargando');
+  return new Promise(function(ok, ko){
+    google.script.run.withSuccessHandler(function(r){ ocultar('cargando'); ok(r); })
+      .withFailureHandler(function(e){ ocultar('cargando'); var m = (e && e.message) || String(e);
+        if (/caducado/.test(m)) { alert(m); salir(); } ko(e); })[fn].apply(null, args);
+  });
+}
+
+var CALL_QUIET = false;     // la próxima llamada sin la pantalla de «cargando» (se actualiza en segundo plano)
+function isoHoy(){ var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+// ---------- entrar
+function init(){
+  // Des de l'app del club: ?t=passi d'un sol ús → entra sense PIN
+  try {
+    google.script.url.getLocation(function(loc){
+      var p = loc && loc.parameter && loc.parameter.t;
+      if (!p) return initNormal();
+      call('api_loginPase', p).then(function(r){
+        TOK = r.tok; NOM = r.nom;
+        try { localStorage.setItem('am_tok', TOK); localStorage.setItem('am_nom', NOM); } catch(e){}
+        cargaHoy();
+        google.script.run.withSuccessHandler(function(l){ $('lnom').innerHTML = '<option value="">— elige —</option>' + l.map(function(n){ return '<option' + (n === NOM ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join(''); }).api_noms();
+      }, function(e){ initNormal(); alert(e.message); });
+    });
+  } catch(e){ initNormal(); }
+}
+function initNormal(){
+  try { var t = localStorage.getItem('am_tok'), n = localStorage.getItem('am_nom'); if (t) { TOK = t; NOM = n; cargaHoy(); } } catch(e){}
+  google.script.run.withSuccessHandler(function(l){
+    var last = ''; try { last = localStorage.getItem('am_nom') || ''; } catch(e){}
+    $('lnom').innerHTML = '<option value="">— elige —</option>' + l.map(function(n){ return '<option' + (n === last ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('');
+  }).api_noms();
+}
+function entrar(){
+  if (!val('lnom') || !val('lpin')) return msg('lmsg', 'Elige tu nombre y escribe el PIN.');
+  call('api_login', val('lnom'), val('lpin')).then(function(r){
+    TOK = r.tok; NOM = r.nom; $('lpin').value = ''; msg('lmsg', '');
+    try { localStorage.setItem('am_tok', TOK); localStorage.setItem('am_nom', NOM); } catch(e){}
+    cargaHoy();
+  }, function(e){ msg('lmsg', e.message); });
+}
+function salir(){ TOK = null; try { localStorage.removeItem('am_tok'); localStorage.removeItem('am_ini_' + NOM); } catch(e){} ocultar('hdr'); ir('login'); }
+
+// ---------- hoy
+// «Hoy» se enseña al instante con lo último guardado en el móvil y se actualiza solo en segundo plano
+function cargaHoy(){
+  var k = 'am_ini_' + NOM, c = null, esHoy = !DIA_SEL || DIA_SEL === isoHoy();
+  if (esHoy) try { c = JSON.parse(localStorage.getItem(k) || 'null'); } catch(e){}
+  var rapid = !!(c && c.hoy === isoHoy() && c.nom === NOM);
+  if (rapid) pintaHoy(c, false);
+  CALL_QUIET = rapid;
+  call('api_inici', TOK, DIA_SEL || '').then(function(r){
+    if (r.avui === r.hoy) try { localStorage.setItem(k, JSON.stringify(r)); } catch(e){}
+    if (!rapid) pintaHoy(r, false);
+    else if (!$('s-hoy').classList.contains('hide')) pintaHoy(r, true);    // solo si sigue en «Hoy»
+    else INI = r;
+    precarga(r);
+  }, function(e){ if (!/caducado/.test(e.message)) alert(e.message); });
+}
+function pintaHoy(r, refresc){
+    INI = r; mostrar('hdr'); $('quien').textContent = r.nom;
+    DIA_SEL = r.avui;
+    var esHoy = r.avui === r.hoy, f = fechaTxt(r.avui);
+    $('hoyTit').textContent = esHoy ? 'Hoy, ' + f : f.charAt(0).toUpperCase() + f.slice(1);
+    $('dPrev').disabled = r.avui <= r.min; $('dNext').disabled = r.avui >= r.max;
+    var volver = ' <button class="link" onclick="DIA_SEL=\'\';cargaHoy()">Volver a hoy</button>';
+    var espH = (r.especial ? '<div class="aviso" style="border-left-color:#F59E0B">⭐ <b>' + esc(r.especial) + '</b></div>' : '') +
+      ((r.propers || []).length ? '<div class="msg info" style="line-height:1.6">📅 <b>Próximamente</b><br>' + r.propers.map(function(x){ return (x.esp ? '⭐ ' : '🎉 ') + '<b>' + esc(fechaTxt(x.iso)) + '</b> · ' + esc(x.txt); }).join('<br>') + '</div>' : '');
+    $('hoyPasado').innerHTML = espH + (r.festiu ? '<div class="aviso">🎉 <b>' + esc(r.festiu.nom) + '</b><br>' + (r.festiu.tot ? 'Festivo: no hay sesiones.' : 'Festivo: no hay cursets (los entrenos sí salen).') + '<br><span style="font-size:13px">Si has hecho una sesión en otro horario, apúntala en «🕒 Ajustar horas».</span>' + '</div>' : '') +
+      (esHoy ? '' : r.futur ? '<div class="msg info">Día futuro: lo que apuntes es una previsión. Si luego cambia, lo corriges.' + volver + '</div>'
+      : '<div class="msg info">Estás apuntando un día pasado.' + volver + '</div>');
+    var club = r.absencia && r.absencia.tipus === 'club';
+    $('hoyAbs').innerHTML = r.absencia
+      ? '<div class="card" style="border-left:8px solid ' + (club ? '#2563EB;background:#DBEAFE' : '#6B7280;background:#F3F4F6') + '">' +
+        (club ? '🏆 <b>Fuera con el club</b>' : '🚫 <b>' + (r.futur ? 'Has avisado de que este día no vendrás' : 'Este día no has trabajado') + '</b>') +
+        (r.absencia.parcial ? '<br><b>⏰ Solo ' + (r.absencia.desde ? 'desde las ' + esc(r.absencia.desde) : '') + (r.absencia.hasta ? ' hasta las ' + esc(r.absencia.hasta) : '') + '</b>' : '') +
+        '<br><span style="font-size:14px">' + esc(r.absencia.motiu) + '</span>' +
+        (r.absencia.parcial && (r.lliures || []).length ? '<div style="font-size:13px;margin-top:6px">Las sesiones de antes (o de después) de ese rato las puedes confirmar abajo: pasa lista y deja solo tus horas.</div>' : '') +
+        (club ? '<div style="font-size:13px;margin-top:6px">' + (r.absencia.parcial ? 'Las sesiones de ese rato' : 'Tus sesiones de este día') + ' quedan libres para otro monitor. Las horas y gastos de fuera se apuntan en «Gastos».</div>' +
+          '<button class="btn verde" onclick="gastosClub()">🏆 Apuntar horas y gastos de fuera</button>' : '') +
+        '<button class="link" onclick="quitaAusencia()">Quitar este aviso</button></div>'
+      : '<button class="link" style="margin:-4px 0 8px" onclick="toggle(\'absForm\')">🚫 ' + (r.futur ? 'No estaré este día' : 'Este día no he estado en la piscina') + '</button>' +
+        '<div id="absForm" class="card hide"><div class="opc" id="absTipus">' +
+        '<button class="on" data-t="no" onclick="tipoAus(this)">🤒 No he podido / no podré venir</button><button data-t="club" onclick="tipoAus(this)">🏆 Fuera con el club (competición, estada…)</button></div>' +
+        '<label>Motivo</label><textarea id="absTxt" rows="2" placeholder="Ej.: huelga general, ya he avisado · Campeonato de España absoluto en Madrid con Clàudia"></textarea>' +
+        '<label>¿Solo una parte del día? <span style="color:var(--gris);font-weight:normal">(déjalo vacío si es todo el día)</span></label>' +
+        '<div class="fila"><input id="absDe" type="time" step="900" aria-label="Desde"><input id="absFins" type="time" step="900" aria-label="Hasta"></div>' +
+        '<div style="font-size:12px;color:var(--gris);margin:-4px 0 8px">Ej.: desde 17:00 hasta 21:00 → podrás confirmar el grupo de las 16:00 y apuntar de 16 a 17.</div>' +
+        '<button class="btn" onclick="guardaAusencia()">Guardar</button></div>';
+    ['oFecha', 'hFecha'].forEach(function(id){ $(id).min = r.min; $(id).max = r.hoy; }); $('gFecha').max = r.hoy;
+    var h = r.avuiMeus.map(function(g, k){
+      var gi = r.grups.filter(function(x){ return x.nom === g; })[0] || {}, fet = r.fets.indexOf(g) >= 0;
+      var c = colorDe(gi);
+      return '<div class="card grupo" style="border-left-color:' + c[1] + '"><div class="t">' + esc(g) + '</div><div class="h">' + esc(gi.hora || '') + '</div>' +
+        (fet ? '<div class="hecho">✓ ' + (gi.gestio ? 'Horas ya apuntadas' : 'Sesión ya guardada (puedes corregirla)') + '</div>' : '') +
+        (r.absencia && (r.lliures || []).indexOf(g) < 0 ? '' : '<button class="btn ' + (fet ? 'sec' : 'verde') + '" onclick="abrirSesion(INI.avuiMeus[' + k + '], INI.avui)">' + (fet ? 'Ver / corregir' : (gi.gestio ? '🕒 Apuntar estas horas' : '✅ Confirmar sesión')) + '</button>' +
+          (fet || gi.gestio ? '' : '<button class="btn sec" style="margin-top:14px;font-size:14px;padding:12px;background:#F3F4F6;color:#4B5563;border:1px dashed #9CA3AF" onclick="anulaSesion(' + k + ')">🚫 Hoy no se ha hecho esta sesión</button>')) + '</div>';
+    }).join('');
+    $('hoyAviso').innerHTML = (r.pendents || []).map(function(m){
+      return '<div class="aviso">📩 <b>Ilona te ha enviado el resumen de ' + esc(mesTxt(m)) + '.</b><br>Revísalo y confirma que está bien.' +
+        '<button class="btn verde" style="margin-top:10px" onclick="abrirResumen(\'' + m + '\')">Ver y confirmar</button></div>'; }).join('');
+    $('bAdmin').classList.toggle('hide', !r.admin); $('bEquip').classList.toggle('hide', !r.admin); $('bAvis').classList.toggle('hide', !r.admin);
+    var TIP = function(a){ return a.tipus === 'club' ? '🏆' : '🚫'; };
+    $('hoyAviso').innerHTML += (r.faltesAvisades || []).length ? '<div class="aviso" style="border-left-color:#6366F1">🔕 <b>Han avisado que no vendrán</b><div style="font-size:14px;margin-top:6px;line-height:1.6">' +
+      r.faltesAvisades.map(function(f){ return '<b>' + esc(f.nom) + '</b> · ' + esc(f.key) + (f.motiu ? ' <span style="opacity:.8">(' + esc(f.motiu) + ')</span>' : ''); }).join('<br>') + '</div></div>' : '';
+    $('hoyAviso').innerHTML += (r.anulacions || []).length ? '<div class="aviso" style="border-left-color:var(--rojo)">🚫 <b>No hi ha entreno</b><div style="font-size:14px;margin-top:6px;line-height:1.6">' +
+      r.anulacions.map(function(c){ return '<b>' + esc(fechaTxt(c.iso)) + '</b> · ' + esc(c.hora) + ' · ' + esc(c.key) + (c.motiu ? ' <span style="opacity:.8">(' + esc(c.motiu) + ')</span>' : ''); }).join('<br>') + '</div></div>' : '';
+    $('hoyAviso').innerHTML += (r.cobertes || []).length ? '<div class="aviso">📌 <b>Te toca cubrir</b><div style="font-size:14px;margin-top:6px;line-height:1.6">' +
+      r.cobertes.map(function(c){ return '<b>' + esc(fechaTxt(c.iso)) + '</b> · ' + esc(c.hora) + ' · ' + esc(c.key) + (c.habitual ? ' <span style="opacity:.8">(en lugar de ' + esc(c.habitual) + ')</span>' : ''); }).join('<br>') + '</div></div>' : '';
+    $('hoyAviso').innerHTML += (r.admin && (r.avisAbs || []).length) ? '<div class="aviso">⚠️ <b>Próximas ausencias</b><div style="font-size:14px;margin-top:6px;line-height:1.6">' +
+      r.avisAbs.map(function(a){ return TIP(a) + ' <b>' + esc(fechaTxt(a.iso)) + '</b> · ' + esc(a.monitor) + (a.motiu ? ' — ' + esc(a.motiu) : ''); }).join('<br>') +
+      '</div><button class="btn verde" style="margin-top:10px" onclick="abrirEquipo(\'' + r.avisAbs[0].iso + '\')">👥 Ver quién cubre</button></div>' : '';
+    h += (r.anulades || []).map(function(a, i){
+      return '<div class="card grupo" style="border-left-color:#9CA3AF;background:#F3F4F6"><div class="t" style="color:#6B7280;text-decoration:line-through">' + esc(a.key) + '</div>' +
+        '<div class="h">🚫 No se ha hecho' + (a.motiu ? ' · ' + esc(a.motiu) : '') + '</div><button class="link" onclick="desanulaSesion(' + i + ')">Deshacer (sí se ha hecho)</button></div>';
+    }).join('');
+    if (!h && r.festiu) h = ' ';
+    $('hoyGrupos').innerHTML = h || '<div class="msg info">Hoy no tienes ningún grupo en la graella. Si has hecho una sesión, pulsa «Otro grupo / particular».</div>';
+    if (!refresc) ir('hoy');
+}
+var DIA_SEL = '';
+function anulaSesion(k){
+  var key = INI.avuiMeus[k];
+  confirma('¿Marcar que «' + key + '» no se ha hecho hoy?\n(competición, sin entrenador…) No contará como día sin apuntar.', function(){
+    call('api_anulaSessio', TOK, key, INI.avui, '', false).then(function(){ cargaHoy(); }, function(e){ alert(e.message); });
+  });
+}
+function desanulaSesion(i){ var a = INI.anulades[i]; call('api_anulaSessio', TOK, a.key, INI.avui, '', true).then(function(){ cargaHoy(); }, function(e){ alert(e.message); }); }
+function tipoAus(b){ document.querySelectorAll('#absTipus button').forEach(function(x){ x.classList.toggle('on', x === b); }); }
+function gastosClub(){ abrirGastos(); $('gFecha').value = DIA_SEL; var c = $('gConcepte'); [].forEach.call(c.options, function(o){ if (/compet/i.test(o.value)) c.value = o.value; }); $('gDetall').value = (INI.absencia && INI.absencia.motiu) || ''; }
+function guardaAusencia(){ var t = (document.querySelector('#absTipus button.on') || {}).dataset; call('api_absencia', TOK, DIA_SEL, val('absTxt'), false, t ? t.t : 'no', val('absDe'), val('absFins')).then(function(){ cargaHoy(); }, function(e){ alert(e.message); }); }
+function quitaAusencia(){ confirma('¿Quitar el aviso de que no has trabajado este día?', function(){ call('api_absencia', TOK, DIA_SEL, '', true).then(function(){ cargaHoy(); }, function(e){ alert(e.message); }); }); }
+// ---------- calendario
+var CAL = null, CAL_YM = '';
+function ymDe(iso){ return iso.slice(0, 7); }
+function abrirCal(ym){
+  CAL_YM = ym || ymDe(DIA_SEL || INI.hoy);
+  call('api_mes', TOK, CAL_YM).then(function(r){ CAL = r; pintaCal(); mostrar('cal'); }, function(e){ alert(e.message); });
+}
+function calMes(n){ var p = CAL_YM.split('-'), d = new Date(+p[0], +p[1] - 1 + n, 1); abrirCal(d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2)); }
+function pintaCal(){
+  var p = CAL.ym.split('-'), MES = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+  $('cTit').textContent = MES[+p[1] - 1] + ' ' + p[0];
+  $('cPrev').disabled = CAL.ym <= '2026-09'; $('cNext').disabled = CAL.ym >= '2027-07';   // es pot mirar tota la temporada (només es pot apuntar dins dels límits)
+  var h = ['L','M','X','J','V','S','D'].map(function(x){ return '<div class="wd">' + x + '</div>'; }).join('');
+  var primero = (CAL.dies[0].wd + 6) % 7; for (var i = 0; i < primero; i++) h += '<div></div>';
+  h += CAL.dies.map(function(d){
+    var ex = d.ext && (d.ext.h || d.ext.km || d.ext.t);
+    var cls = d.abs ? (d.abs.tipus === 'club' ? 'cp' : 'ab') : (d.h > 0 || ex) ? 'ok' : (d.ses && d.iso < CAL.hoy ? 'ko' : (d.fes ? 'fe' : (d.esp ? 'es' : '')));
+    if (d.iso === CAL.hoy) cls += ' hoy'; if (d.iso === DIA_SEL) cls += ' sel';
+    var fuera = d.iso < CAL.min || d.iso > CAL.max;
+    var ic = ex && /fora/i.test(d.ext.c || '') ? '⏱' : '🏆';
+    var sub = d.h > 0 ? String(d.h).replace('.', ',') + 'h' + (ex ? '+' + ic : '') : ex ? ic + (d.ext.h ? String(d.ext.h).replace('.', ',') + 'h' : '') :
+      d.abs ? (d.abs.tipus === 'club' ? '🏆' : '🚫') : (cls.indexOf('ko') >= 0 ? '!' : d.fes ? '🎉' : (d.esp ? '⭐' : ''));
+    return '<button class="' + cls + '"' + (fuera ? ' disabled' : '') + ' onclick="irDia(\'' + d.iso + '\')">' + d.d + '<small>' + sub + '</small></button>';
+  }).join('');
+  $('cGrid').innerHTML = h;
+}
+function irDia(iso){ ocultar('cal'); DIA_SEL = iso; cargaHoy(); }
+function volverHoy(){ cargaHoy(); }
+function cambiaDia(n){
+  var p = DIA_SEL.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2] + n);
+  DIA_SEL = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  cargaHoy();
+}
+
+// ---------- otro grupo
+// colores de nivel (los de la graella)
+var COLORS = [[/petita|^n0\b/, '#9DC3E6', '#DDEBF7', 'Piscina petita'], [/nivell 1|^n1\b/, '#F4B183', '#FCE4D6', 'Nivell 1'], [/nivell 2|^n2\b/, '#A9A57C', '#E7E3C8', 'Nivell 2'],
+  [/nivell 3|^n3\b/, '#B4A7D6', '#E4DFEC', 'Nivell 3'], [/^fisic/, '#6B7280', '#F3F4F6', 'Físic'], [/^gestio/, '#111111', '#FFF4BF', 'Gestió'], [/./, '#FFCC00', '#FFFFFF', '']];
+function colorDe(g){
+  var niv = norm(g.nivell || ''), n = norm(g.nom || '');
+  for (var i = 0; i < 4; i++) if (COLORS[i][0].test(niv)) return COLORS[i];
+  if (COLORS[4][0].test(n) || COLORS[4][0].test(norm(g.grup || ''))) return COLORS[4];
+  if (COLORS[5][0].test(n) || g.gestio) return COLORS[5];
+  return COLORS[6];
+}
+var DIAS_COD = ['dg','dl','dt','dc','dj','dv','ds'], PARTS_DIA = [];
+function abrirOtro(){ $('oFecha').value = INI.avui; pintaOtro(); ir('otro'); }
+function pintaOtro(){
+  var iso = val('oFecha'); if (!iso) return;
+  var p = iso.split('-'), d = DIAS_COD[new Date(+p[0], +p[1] - 1, +p[2]).getDay()];
+  var del = INI.grups.filter(function(g){ return (g.dies || []).indexOf(d) >= 0 && !(iso === INI.avui && (INI.tancades || []).indexOf(g.nom) >= 0); })
+    .sort(function(a, b){ return String(a.h1).localeCompare(String(b.h1)) || a.nom.localeCompare(b.nom); });
+  var parts = (INI.particulars || []).filter(function(x){ return x.dies.indexOf(d) >= 0; }); PARTS_DIA = parts;
+  var h = '', ult = null;
+  del.forEach(function(g){
+    var k = INI.grups.indexOf(g), c = colorDe(g), hora = String(g.h1 || '').slice(0, 5);
+    if (hora !== ult) { h += '<div class="franjaT">' + esc(g.hora || 'sin hora') + '</div>'; ult = hora; }
+    var nom = g.nivell ? g.grup : g.nom, sub = g.nivell ? g.nivell : '';
+    h += '<button class="ses" style="border-left-color:' + c[1] + ';background:' + c[2] + '" onclick="abrirSesion(INI.grups[' + k + '].nom, val(\'oFecha\'))">' +
+      '<span class="hh">' + esc(hora) + '</span><div>' + esc(nom) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</div>' +
+      '<span class="mon">' + esc((g.mon || {})[d] || '') + ((INI.absents || []).some(function(a){ return norm((g.mon || {})[d] || '').indexOf(norm(a)) >= 0; }) ? '<br><b style="color:var(--rojo)">no viene</b>' : '') + '</span></button>';
+  });
+  if (parts.length) {
+    h += '<div class="franjaT">Particulares de este día</div>' + parts.map(function(x, i){
+      return '<button class="ses" style="border-left-color:var(--negro)" onclick="abrirParticular(PARTS_DIA[' + i + '].nom)"><span class="hh">👤</span><div>' + esc(x.nom) + '<small>Clase particular</small></div></button>'; }).join('');
+  }
+  $('oLista').innerHTML = h || '<div class="msg info">Este día no hay sesiones en la graella.</div>';
+  var usados = {}; del.forEach(function(g){ var c = colorDe(g); if (c[3]) usados[c[3]] = c; });
+  $('oLey').innerHTML = Object.keys(usados).map(function(k){ return '<span style="background:' + usados[k][2] + ';border-left:4px solid ' + usados[k][1] + '">' + esc(k) + '</span>'; }).join('');
+}
+function abrirParticular(nom){
+  abrirSesion(INI.part, val('oFecha'), function(){ if (!S.nous.some(function(n){ return n.nom === nom; }) && !S.r.llista.some(function(x){ return x.nom === nom; })) { S.nous.push({ nom: nom, tipus: 'part' }); pintaLista(); } });
+}
+
+// ---------- sesión
+// Las listas de mis sesiones de hoy se cargan en segundo plano al abrir «Hoy»: al tocar «Confirmar sesión» salen al instante
+var PRE = {}, PRE_T = 3 * 60 * 1000, PRE_GEN = 0;
+function precarga(r){
+  if (!r || !r.avuiMeus) return;
+  var cola = r.avuiMeus.filter(function(g){ if (r.absencia && (r.lliures || []).indexOf(g) < 0) return false; var p = PRE[g + '|' + r.avui]; return !(p && Date.now() - p.t < PRE_T); });
+  var sig = function(){
+    var g = cola.shift(); if (!g) return; var gen = PRE_GEN;
+    google.script.run.withSuccessHandler(function(x){ if (gen === PRE_GEN) PRE[g + '|' + r.avui] = { t: Date.now(), r: x, gen: gen }; sig(); })
+      .withFailureHandler(function(){ sig(); }).api_sessio(TOK, g, r.avui);
+  };
+  sig();
+}
+function abrirSesion(grup, iso, despues){
+  var p = PRE[grup + '|' + iso], prom;
+  if (p && p.gen === PRE_GEN && Date.now() - p.t < PRE_T) { delete PRE[grup + '|' + iso]; prom = Promise.resolve(p.r); }
+  else prom = call('api_sessio', TOK, grup, iso);
+  prom.then(function(r){
+    // si YA guardé esta sesión, se respetan las horas guardadas (si quité una parte, no vuelve a aparecer)
+    var jaMeva = r.guardada && r.per && norm(r.per).indexOf(norm(NOM)) >= 0;
+    var dia = (r.meves || []).slice(), mig = (r.mevesMitges || []).slice();
+    if (!jaMeva || !dia.length) r.hores.forEach(function(i){
+      var esMig = (r.mitges || []).indexOf(i) >= 0, ja = dia.indexOf(i) >= 0, jaMig = mig.indexOf(i) >= 0;
+      if (!ja) { dia.push(i); if (esMig) mig.push(i); }
+      else if (jaMig && esMig) mig.splice(mig.indexOf(i), 1);            // 15 min de un grupo + 15 min del otro = media hora entera
+      else if (jaMig && !esMig) mig.splice(mig.indexOf(i), 1);
+    });
+    S = { grup: grup, iso: iso, r: r, absents: {}, nous: [], hores: dia, mitges: mig, part: grup === INI.part, nomesHores: false };
+    S.estats = {};
+    r.llista.forEach(function(x){ if (!x.present) S.absents[x.nom] = true; else if (x.punt) S.estats[x.nom] = x.punt; });
+    $('sTit').textContent = grup + ' · ' + fechaTxt(iso);
+    var otro = r.guardada && r.per && norm(r.per).indexOf(norm(NOM)) < 0;
+    $('sAviso').innerHTML = otro
+      ? '<div class="msg info"><b>' + esc(r.per) + '</b> ya ha pasado lista en este grupo.<br>Si has venido de apoyo, solo tienes que apuntar tus horas.</div>' +
+        '<button class="btn verde" onclick="soloHoras()">⏱️ Solo apuntar mis horas</button><button class="btn sec" style="margin-bottom:12px" onclick="corregirLista()">Corregir la lista</button>'
+      : (r.guardada ? '<div class="msg info">Esta sesión ya estaba guardada. Si la vuelves a guardar, se corrige.</div>' : '');
+    if (otro || r.gestio) ocultar('sCardLlista'); else mostrar('sCardLlista');
+    if (r.gestio) $('sAviso').innerHTML = '<div class="msg info">Horas de gestión / administración. Comprueba las horas y pulsa «Guardar horas».</div>';
+    $('bSig').textContent = r.gestio ? '✅ Guardar horas' : 'Siguiente →';
+    $('sLlistaTit').innerHTML = S.part ? '¿A quién has dado clase? Añade cada nombre:' : 'Toca a los que <b>NO</b> han venido:';
+    ocultar('sNuevo'); pintaLista(); pintaHoras();
+    if (!S.hores.length || r.gestio) mostrar('sHoras'); else ocultar('sHoras');
+    ir('ses');
+    if (despues) despues();
+  }, function(e){ alert(e.message); });
+}
+var EST = { tard: ['⏰', 'llega tarde', '#FEF3C7', '#92400E'], abans: ['🏃', 'se va antes', '#DBEAFE', '#1E40AF'], tard_abans: ['⏰🏃', 'tarde y se va antes', '#EDE9FE', '#5B21B6'] };
+function pintaLista(){
+  var h = S.r.llista.map(function(x, i){
+    var no = !!S.absents[x.nom], e = !no && S.estats && EST[S.estats[x.nom]];
+    return '<div class="ned' + (no ? ' no' : '') + '"' + (e ? ' style="background:' + e[2] + ';border-color:' + e[3] + '"' : '') +
+      ' onclick="tocar(' + i + ')"' + (S.r.entreno ? ' oncontextmenu="event.preventDefault();elegirEstado(' + i + ')"' : '') + '><div>' + esc(x.nom) +
+      (e ? '<span class="chip" style="background:' + e[3] + ';color:#fff">' + e[1] + '</span>' : '') +
+      (x.avisat ? '<span class="chip" style="background:#6366F1;color:#fff">🔕 avisado</span>' + (x.motiuAv ? '<small>' + esc(x.motiuAv) + '</small>' : '') : '') +
+      (x.prova ? '<span class="chip">prueba ' + esc(x.prova) + '</span>' : '') +
+      (x.sense ? '<small>sin nivel en Assignacions: tócalo si está contigo</small>' : (!x.avui && !S.part ? '<small>no suele venir este día</small>' : '')) + '</div><span class="e">' + (no ? '✗' : e ? e[0] : '✓') + '</span></div>';
+  }).join('');
+  if (S.r.entreno && S.r.llista.length) h = '<div style="font-size:12px;color:var(--gris);margin:-2px 0 8px">Toca para cambiar: ✓ ha venido → ✗ no ha venido → ⏰ llega tarde → 🏃 se va antes. Mantén pulsado para «tarde y se va antes».</div>' + h;
+  if (!S.r.llista.length && !S.part) h = '<div class="msg info">Este grupo no tiene nadadores en «Assignacions». Añade a los que han venido con «+ Otro».</div>';
+  // contador: cuántos han venido de los que tocaban (para ver si falta alguien por pasar)
+  var tot = S.r.llista.length + S.nous.length, pres = S.r.llista.filter(function(x){ return !S.absents[x.nom]; }).length + S.nous.length;
+  var av = S.r.llista.filter(function(x){ return x.avisat && S.absents[x.nom]; }).length, sinAv = tot - pres - av;
+  if (tot) h = '<div class="contador"><span class="num">' + pres + ' / ' + tot + '</span><span>han venido' +
+    (tot - pres ? '<br><small>' + (tot - pres) + ' no' + (av ? ' · 🔕 ' + av + ' avisado' + (av > 1 ? 's' : '') : '') + (sinAv > 0 ? ' · ' + sinAv + ' sin avisar' : '') + '</small>' : '<br><small>están todos ✓</small>') + '</span></div>' + h;
+  $('sLlista').innerHTML = h;
+  var T = { prova:'viene a probar', inc:'se incorpora', altre:'de otro grupo', part:'clase particular', dia:'otro día (su grupo)' };
+  $('sNous').innerHTML = S.nous.map(function(n, i){
+    return '<div class="ned"><div>' + esc(n.nom) + '<span class="chip">' + T[n.tipus] + '</span></div><button class="link" onclick="S.nous.splice(' + i + ',1);pintaLista()">quitar</button></div>';
+  }).join('');
+}
+function soloHoras(){ S.nomesHores = true; $('sAviso').innerHTML = '<div class="msg info">Solo se apuntarán tus horas y quedarás como monitor/a de apoyo de este grupo.</div>'; mostrar('sHoras'); }
+function corregirLista(){ S.nomesHores = false; $('sAviso').innerHTML = ''; mostrar('sCardLlista'); }
+function tocar(i){
+  var n = S.r.llista[i].nom; S.estats = S.estats || {};
+  if (!S.r.entreno) { if (S.absents[n]) delete S.absents[n]; else S.absents[n] = true; return pintaLista(); }
+  // entrenos: ✓ → ✗ → ⏰ → 🏃 → ✓
+  var ara = S.absents[n] ? 'no' : (S.estats[n] || 'ok'), seg = { ok: 'no', no: 'tard', tard: 'abans', abans: 'ok', tard_abans: 'ok' }[ara];
+  delete S.absents[n]; delete S.estats[n];
+  if (seg === 'no') S.absents[n] = true; else if (seg !== 'ok') S.estats[n] = seg;
+  pintaLista();
+}
+function elegirEstado(i){
+  var n = S.r.llista[i].nom, ops = [['ok','✓ Ha venido'],['no','✗ No ha venido'],['tard','⏰ Llega tarde'],['abans','🏃 Se va antes'],['tard_abans','⏰🏃 Tarde y se va antes']];
+  $('mTxt').innerHTML = '<b>' + esc(n) + '</b><div style="display:grid;gap:8px;margin-top:12px">' + ops.map(function(o){ return '<button class="btn sec" style="padding:12px;font-size:15px" onclick="ponEstado(' + i + ',\'' + o[0] + '\')">' + o[1] + '</button>'; }).join('') + '</div>';
+  $('mSi').classList.add('hide'); $('mNo').classList.remove('hide'); $('mNo').textContent = 'Cancelar'; $('mNo').onclick = function(){ ocultar('modal'); }; mostrar('modal');
+}
+function ponEstado(i, v){
+  var n = S.r.llista[i].nom; S.estats = S.estats || {}; delete S.absents[n]; delete S.estats[n];
+  if (v === 'no') S.absents[n] = true; else if (v !== 'ok') S.estats[n] = v;
+  ocultar('modal'); pintaLista();
+}
+var TIPO = 'prova';
+function nuevoNino(){
+  $('nNom').value = ''; $('nTel').value = '';
+  var tipos = S.part ? [['part','Clase particular'],['altre','Otro']] : [['dia','🔁 Viene otro día (su grupo)'],['prova','Viene a probar'],['inc','Se incorpora al grupo'],['altre','Es de otro grupo']];
+  TIPO = tipos[0][0];
+  var dl = $('nLista'); dl.innerHTML = ''; (S.r.inscrits || []).forEach(function(n){ var o = document.createElement('option'); o.value = n; dl.appendChild(o); });
+  $('nTipos').innerHTML = tipos.map(function(t){ return '<button data-t="' + t[0] + '" class="' + (t[0] === TIPO ? 'on' : '') + '" onclick="TIPO=\'' + t[0] + '\';marcaTipos()">' + t[1] + '</button>'; }).join('');
+  marcaTipos();
+  mostrar('sNuevo'); $('nNom').focus();
+}
+function marcaTipos(){
+  document.querySelectorAll('#nTipos button').forEach(function(b){ b.classList.toggle('on', b.dataset.t === TIPO); });
+  var dia = TIPO === 'dia';                                   // ya está inscrito: se elige de la lista y no hace falta teléfono
+  $('nNom').setAttribute('list', dia ? 'nLista' : ''); if (!dia) $('nNom').removeAttribute('list');
+  $('nNomLbl').textContent = dia ? 'Elige el nadador/a (empieza a escribir el nombre)' : 'Nombre y apellido';
+  $('nTelBox').classList.toggle('hide', dia);
+}
+function anadirNino(){
+  var n = val('nNom').trim(); if (n.split(/\s+/).length < 2) return alert('Escribe nombre y apellido.');
+  if (TIPO === 'dia') {
+    var ok = (S.r.inscrits || []).filter(function(x){ return norm(x) === norm(n); })[0];
+    if (!ok) return alert('No lo encuentro en las inscripciones. Elígelo de la lista que sale al escribir (o usa «Viene a probar» si es nuevo).');
+    n = ok;
+    if (S.r.llista.some(function(x){ return norm(x.nom) === norm(n); }) || S.nous.some(function(x){ return norm(x.nom) === norm(n); })) return alert(n + ' ya está en la lista de hoy.');
+  }
+  S.nous.push({ nom: n, tipus: TIPO, tel: val('nTel').trim() }); ocultar('sNuevo'); pintaLista();
+}
+function pintaHoras(){
+  var L = S.r.etiquetes || [];
+  if (!L.length) { $('sHorasTxt').textContent = 'no hay hoja de horas para este día'; $('sHoras').innerHTML = ''; return; }
+  var on = S.hores.slice().sort(function(a,b){ return a-b; });
+  $('sHorasTxt').textContent = on.length ? tramos(on, L, S.mitges) + ' (' + horasTxt(S.hores, S.mitges) + ' h)' : 'ninguna';
+  $('sHoras').innerHTML = LLEGENDA +
+    L.map(function(t, i){ if (!t) return ''; var o = S.hores.indexOf(i) >= 0, m = o && (S.mitges || []).indexOf(i) >= 0;
+      var tag = S.r.hores.indexOf(i) >= 0 ? 'este grupo' : ((S.r.meves || []).indexOf(i) >= 0 ? 'otro grupo' : '');
+      return '<div class="franja' + (o ? ' on' : '') + (m ? ' mig' : '') + '" onclick="tocaHora(' + i + ')"><span>' + esc(t) + (m ? '<span class="p15">⏱ 15 min</span>' : '') + (tag && !m ? '<span class="tag">' + tag + '</span>' : '') + '</span><span class="tick">' + (o && !m ? '✓' : '') + '</span></div>'; }).join('');
+}
+// 17:30, 18:00, 18:30 → «17:30–19:00»
+function horasTxt(h, m){ return ((h.length - (m || []).filter(function(i){ return h.indexOf(i) >= 0; }).length * 0.5) / 2).toString().replace('.', ','); }
+function tramos(on, L, mig){             // con ½ al principio = empieza 15 min más tarde; al final = acaba 15 min antes
+  mig = mig || [];
+  var min = function(t){ var m = String(t).match(/(\d+)(?:[:.h](\d+))?/); return m ? +m[1]*60 + +(m[2] || 0) : null; };
+  var hhmm = function(x){ return Math.floor(x/60) + ':' + ('0' + x%60).slice(-2); };
+  var out = [], a = on[0], b = on[0];
+  for (var k = 1; k <= on.length; k++) {
+    if (on[k] === b + 1) { b = on[k]; continue; }
+    var ini = min(L[a]), fi = min(L[b]);
+    if (ini === null || fi === null) out.push(L[a]); else out.push(hhmm(ini + (mig.indexOf(a) >= 0 && a !== b ? 15 : 0)) + '–' + hhmm(fi + 30 - (mig.indexOf(b) >= 0 ? 15 : 0)));
+    a = b = on[k];
+  }
+  return out.join(' y ');
+}
+function soloParte(){
+  mostrar('sHoras'); pintaHoras();
+  alert('Las horas van de 15 en 15 minutos:\n\n✓ verde = media hora entera (30 min)\nMedio verde + «⏱ 15 min» = solo 15 min\nVacía = no has estado\n\nToca una media hora con ✓ para dejarla en 15 min, y otra vez para quitarla. Después sigue y guarda la sesión como siempre.\n\nSi alguien te ha sustituido el resto, que entre en el grupo y use «⏱️ Solo apuntar mis horas».');
+  try { $('sHoras').scrollIntoView({ behavior: 'smooth' }); } catch (e) {}
+}
+var LLEGENDA = '<div class="llegenda"><span><span class="tick" style="background:var(--verde);border-color:var(--verde);color:#fff">✓</span>30 min</span>' +
+  '<span><span class="tick" style="background:linear-gradient(90deg,var(--verde) 0 50%,#fff 50% 100%);border-color:var(--verde)"></span>15 min</span>' +
+  '<span><span class="tick"></span>no</span><span>· toca para cambiar</span></div>';
+function tocaHora(i){                     // nada → media hora entera ✓ → solo 15 min ½ → nada
+  S.mitges = S.mitges || [];
+  var k = S.hores.indexOf(i), m = S.mitges.indexOf(i);
+  if (k < 0) S.hores.push(i);
+  else if (m < 0) S.mitges.push(i);
+  else { S.hores.splice(k, 1); S.mitges.splice(m, 1); }
+  pintaHoras();
+}
+function paso2(){
+  if (S.part && !S.nomesHores && !S.nous.length && !S.r.llista.length) return alert('Añade al menos un nombre.');
+  var sigue = function(){ if (S.r.gestio) return confirmar(null); ir('com'); };
+  if (!S.hores.length && (S.r.etiquetes || []).length) return confirma('No has marcado ninguna hora. ¿Seguir igualmente?', sigue);
+  sigue();
+}
+function absentsList(){ return S.r.llista.filter(function(x){ return S.absents[x.nom]; }).map(function(x){ return x.nom; }); }
+function confirmar(obs){
+  var s = { nomesHores: S.nomesHores, grup: S.grup, iso: S.iso, llista: S.r.llista.map(function(x){ return x.nom; }), absents: absentsList(), estats: S.estats || {}, avisats: S.r.llista.filter(function(x){ return x.avisat && S.absents[x.nom]; }).map(function(x){ return x.nom; }), nous: S.nous, hores: S.hores, mitges: (S.mitges || []).filter(function(i){ return S.hores.indexOf(i) >= 0; }), obs: null };
+  delete PRE[S.grup + '|' + S.iso];
+  call('api_confirma', TOK, s).then(function(r){
+    if (obs) google.script.run.withFailureHandler(function(e){ alert('Las observaciones no se han podido enviar: ' + ((e && e.message) || e)); }).api_obs(TOK, obs);   // en segundo plano
+    var pres = s.llista.length - s.absents.length + s.nous.length;
+    $('finTxt').innerHTML = '<b>' + esc(S.grup) + '</b> · ' + fechaTxt(S.iso) +
+      (S.r.gestio ? '<br>🗂️ Gestión / administración' : S.nomesHores ? '<br>🤝 Apuntado/a como apoyo' : '<br>👦 <b>' + pres + ' / ' + (s.llista.length + s.nous.length) + '</b> han venido' + (s.absents.length ? ' · faltan: ' + esc(s.absents.join(', ')) : ' · ¡todos!') + (function(){ var e = s.estats || {}, t = 0, b = 0; Object.keys(e).forEach(function(k){ if (/tard/.test(e[k])) t++; if (/abans/.test(e[k])) b++; }); return (t ? ' · ⏰ ' + t + ' tarde' : '') + (b ? ' · 🏃 ' + b + ' antes' : ''); })() +
+      (s.nous.length ? ' · ' + s.nous.length + (s.nous.length === 1 ? ' nuevo' : ' nuevos') : '')) +
+      '<br>🕒 Hoy llevas ' + horasTxt(S.hores, S.mitges) + ' h' + (S.hores.length ? ' (' + tramos(S.hores.slice().sort(function(a,b){return a-b;}), S.r.etiquetes, S.mitges) + ')' : '') +
+      (obs ? '<br>✍️ Observaciones enviadas' : '') +
+      (r.avisos || []).map(function(a){ return '<div class="msg err">' + esc(a) + '</div>'; }).join('');
+    ir('fin');
+  }, function(e){ alert('No se ha guardado: ' + e.message); });
+}
+
+// ---------- formulario de observaciones (las mismas preguntas que el formulario de Google)
+function abrirForm(){
+  var pinta = function(f){
+    try {
+      if (Array.isArray(f)) f = { items: f, secs: [{ id: 0, after: null }] };          // formato antiguo: sin secciones
+      f.items.forEach(function(it){ if (typeof it.sec !== 'number' || !f.secs[it.sec]) it.sec = 0; });
+      FORM = f; $('fCampos').innerHTML = f.items.map(campo).join(''); msg('fMsg', ''); ir('form'); refresca();
+    } catch (e) { alert('No puedo abrir las observaciones: ' + e.message); }
+  };
+  if (FORM) pinta(FORM); else call('api_formObs', TOK).then(pinta, function(e){ alert('No puedo abrir las observaciones: ' + e.message); });
+}
+// valor actual de una pregunta en pantalla
+function valor(it){
+  var el = $('q' + it.id); if (!el) return '';
+  if (el.classList.contains('opc')) { var on = [].map.call(el.querySelectorAll('button.on'), function(b){ return b.dataset.v; }); return it.tipus === 'CHECKBOX' ? on : (on[0] || ''); }
+  return el.value.trim();
+}
+// Igual que el formulario de Google: recorre las secciones siguiendo los saltos («Sí → sección X», «No → …»)
+function seccionesVisibles(){
+  var secs = FORM.secs, n = secs.length, vis = {}, k = 0, idx = {};
+  secs.forEach(function(sc, i){ idx[sc.id] = i; });
+  var destino = function(nv, def){ if (!nv) return def; if (nv.nav === 'GO_TO_PAGE' && idx.hasOwnProperty(nv.go)) return idx[nv.go]; if (nv.nav === 'SUBMIT') return n; return def; };
+  while (k < n && !vis[k]) {
+    vis[k] = true;
+    var next = destino(secs[k].after, k + 1);
+    FORM.items.forEach(function(it){
+      if (it.sec !== k || !it.salts) return;
+      var v = valor(it), c = it.op.indexOf(v); if (c >= 0) next = destino(it.salts[c], next);
+    });
+    k = next;
+  }
+  return vis;
+}
+function refresca(){
+  if (!FORM) return;
+  var vis; try { vis = seccionesVisibles(); } catch (e) { vis = null; }
+  if (!vis) { vis = {}; FORM.secs.forEach(function(x, i){ vis[i] = true; }); }
+  FORM.items.forEach(function(it){ var w = $('qw' + it.id), n = $('qn' + it.id); if (w) w.classList.toggle('hide', !vis[it.sec]); if (n) n.classList.toggle('hide', !vis[it.sec]); });
+}
+function prefill(it){
+  var t = norm(it.titol);
+  if (/qui ets/.test(t)) { if (it.op) { var m = it.op.filter(function(o){ return norm(o).indexOf(norm(NOM)) >= 0 || norm(NOM).indexOf(norm(o)) >= 0; })[0]; return m || ''; } return NOM; }
+  if (/^data/.test(t) && it.tipus === 'DATE') return S.iso;
+  if (/quin grup/.test(t)) return S.r.formGrup || '';
+  if (it.op && (it.tipus === 'CHECKBOX' || it.tipus === 'MULTIPLE_CHOICE') && S.r.llista.length) {
+    // preguntas con la lista de nadadores (p. ej. asistencia para el RPE): se marcan solas con lo que has pasado en la lista
+    var abs = absentsList(), pres = S.r.llista.filter(function(x){ return !S.absents[x.nom]; }).map(function(x){ return x.nom; })
+      .concat(S.nous.map(function(n){ return n.nom; })), tots = pres.concat(abs);
+    var esNom = it.op.filter(function(o){ return tots.some(function(n){ return coincideNom(o, n); }); });
+    if (esNom.length >= 2 && esNom.length >= it.op.length * 0.3) {
+      var falta = /falt|absen|no ha vingut|no han vingut|no venen/.test(t);
+      var marca = it.op.filter(function(o){ return (falta ? abs : pres).some(function(n){ return coincideNom(o, n); }); });
+      if (!marca.length) marca = it.op.filter(function(o){ return /^(ning|cap|tots|cap nedador|no ha faltat)/.test(norm(o)); }).slice(0, 1);   // nadie falta → «Ningú»
+      it.auto = { falta: falta, n: (falta ? abs : pres).length };                          // pregunta de la lista: se rellena sola y no se enseña
+      return it.tipus === 'CHECKBOX' ? marca : (marca[0] || '');
+    }
+  }
+  if (/qui ha faltat/.test(t)) { it.auto = { falta: true, n: absentsList().length }; return absentsList().join(', ') || 'Ningú'; }
+  return '';
+}
+// «Júlia C.» / «Júlia Comerma» ↔ «Júlia Comerma Galiano»
+function coincideNom(op, full){
+  var a = norm(op).split(' ').filter(function(w){ return w.length > 0; }), b = norm(full).split(' ');
+  if (!a.length || a[0] !== b[0]) return false;
+  return a.every(function(w){ return b.some(function(x){ return x.indexOf(w) === 0; }); });
+}
+function campo(it){
+  it.auto = null;
+  var v = prefill(it), id = 'q' + it.id;
+  // preguntas que ya se contestan con la lista pasada antes (quién ha venido / quién ha faltado): no se vuelven a preguntar
+  var nota = it.auto ? '<div class="msg ok" id="qn' + it.id + '" style="margin:6px 0">✔ <b>' + esc(it.titol) + '</b>: se rellena sola con la lista que has pasado (' +
+    (it.auto.falta ? (it.auto.n ? it.auto.n + ' han faltado' : 'no ha faltado nadie') : it.auto.n + ' han venido') + ').</div>' : '';
+  var h = nota + '<div class="q" id="qw' + it.id + '"' + (it.auto ? ' style="display:none"' : '') + '><div class="tit">' + esc(it.titol) + (it.req ? ' <i>*</i>' : '') + '</div>';
+  if (it.ajuda) h += '<div style="font-size:12px;color:var(--gris);margin-bottom:6px">' + esc(it.ajuda) + '</div>';
+  if (it.tipus === 'MULTIPLE_CHOICE' || it.tipus === 'CHECKBOX') {
+    h += '<div class="opc" id="' + id + '" data-multi="' + (it.tipus === 'CHECKBOX' ? 1 : 0) + '">' + it.op.map(function(o){
+      return '<button type="button" class="' + ((Array.isArray(v) ? v.indexOf(o) >= 0 : o === v) ? 'on' : '') + '" data-v="' + esc(o) + '" onclick="elige(this)">' + esc(o) + '</button>'; }).join('') + '</div>';
+  } else if (it.tipus === 'LIST') {
+    h += '<select id="' + id + '" onchange="refresca()"><option value=""></option>' + it.op.map(function(o){ return '<option' + (o === v ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>';
+  } else if (it.tipus === 'SCALE') {
+    var b = ''; for (var i = it.min; i <= it.max; i++) b += '<button type="button" data-v="' + i + '" onclick="elige(this)">' + i + '</button>';
+    h += '<div class="opc" id="' + id + '" data-multi="0">' + b + '</div>' +
+      ((it.e1 || it.e2) ? '<div style="display:flex;justify-content:space-between;font-size:12px;color:var(--gris);margin-top:4px"><span>' + esc(it.e1) + '</span><span>' + esc(it.e2) + '</span></div>' : '');
+  } else if (it.tipus === 'PARAGRAPH_TEXT') {
+    h += '<textarea id="' + id + '" rows="3">' + esc(v) + '</textarea>';
+  } else if (it.tipus === 'DATE') {
+    h += '<input id="' + id + '" type="date" value="' + esc(v) + '">';
+  } else {
+    h += '<input id="' + id + '" value="' + esc(v) + '">';
+  }
+  return h + '</div>';
+}
+function elige(b){
+  var g = b.parentNode;
+  if (g.dataset.multi !== '1') g.querySelectorAll('button').forEach(function(x){ if (x !== b) x.classList.remove('on'); });
+  b.classList.toggle('on');
+  refresca();
+}
+function enviarForm(){
+  var obs = {}, falta = [], vis = seccionesVisibles();
+  FORM.items.forEach(function(it){
+    if (!vis[it.sec]) return;                           // pregunta de una sección que no toca (p. ej. «Qui i per què?» si has dicho «No»)
+    var v = valor(it), vacio = Array.isArray(v) ? !v.length : !v;
+    if (!vacio) obs[it.id] = v;
+    else if (it.req && !it.auto) falta.push(it.titol);
+  });
+  if (falta.length) return msg('fMsg', 'Falta contestar: ' + falta.join(' · '));
+  confirmar(obs);
+}
+
+// ---------- ajustar horas
+function abrirHoras(){ $('hFecha').value = INI.avui; ir('horas'); cargaDia(); }
+var DIA = null;
+function cargaDia(){
+  $('hFranjas').innerHTML = ''; $('hForaLista').innerHTML = ''; msg('hInfo', ''); msg('hForaMsg', '');
+  call('api_dia', TOK, val('hFecha')).then(pintaDia, function(e){ msg('hInfo', e.message); });
+}
+function hTxt(x){ return String(Math.round((Number(x) || 0) * 100) / 100).replace('.', ','); }
+function pintaDia(r){
+  DIA = r; pintaFora(r.fora || []);
+  var tf = (r.fora || []).reduce(function(s, f){ return s + (Number(f.hores) || 0); }, 0);
+  if (r.error) { msg('hInfo', r.error); $('hGuardar').disabled = true; $('hFranjas').innerHTML = ''; return; }
+  $('hGuardar').disabled = false;
+  msg('hInfo', 'Hoja «' + r.hoja + '» · esta semana llevas ' + String(r.setmana).replace('.', ',') + ' h' + (tf ? ' (+ ' + hTxt(tf) + ' h fuera de la graella este día)' : ''), 'info');
+  $('hFranjas').innerHTML = r.franges.map(function(f, k){
+    return (k ? '' : LLEGENDA) + '<div class="franja' + (f.on ? ' on' : '') + (f.mig ? ' mig' : '') + '" onclick="tocaFranjaDia(' + k + ')"><span>' + esc(f.t) + (f.mig ? '<span class="p15">⏱ 15 min</span>' : '') + '</span><span class="tick">' + (f.on && !f.mig ? '✓' : '') + '</span></div>';
+  }).join('');
+}
+function tocaFranjaDia(k){ var f = DIA.franges[k]; if (!f.on) { f.on = true; f.mig = false; } else if (!f.mig) f.mig = true; else { f.on = false; f.mig = false; } pintaDia(DIA); }
+function guardaDia(){
+  var m = DIA.franges.filter(function(f){ return f.on; }).map(function(f){ return f.i; }), mg = DIA.franges.filter(function(f){ return f.on && f.mig; }).map(function(f){ return f.i; });
+  call('api_guardaDia', TOK, val('hFecha'), m, mg).then(function(r){ pintaDia(r); msg('hInfo', 'Guardado ✓ · esta semana llevas ' + String(r.setmana).replace('.', ',') + ' h', 'ok'); }, function(e){ msg('hInfo', e.message); });
+}
+// horas fuera de la graella (se guardan como «Hores fora d'horari» y se pagan igual)
+function pintaFora(l){
+  $('hForaLista').innerHTML = l.length ? '<div style="margin:8px 0">' + l.map(function(f){
+    var p = String(f.detall || '').split(' · ');
+    return '<div class="g"><div><b>' + esc(p[0]) + '</b> · ' + hTxt(f.hores) + ' h' + (p.length > 1 ? '<small>' + esc(p.slice(1).join(' · ')) + '</small>' : '') + '</div>' +
+      '<button onclick="quitaFora(\'' + esc(f.id) + '\')">Quitar</button></div>'; }).join('') + '</div>' : '';
+}
+function guardaFora(){
+  if (!val('hDe') || !val('hFins')) return msg('hForaMsg', 'Pon la hora de inicio y la de final.');
+  call('api_horaFora', TOK, val('hFecha'), val('hDe'), val('hFins'), val('hNota')).then(function(r){
+    $('hDe').value = ''; $('hFins').value = ''; $('hNota').value = ''; pintaDia(r); msg('hForaMsg', 'Guardado ✓', 'ok');
+  }, function(e){ msg('hForaMsg', e.message); });
+}
+function quitaFora(id){
+  confirma('¿Quitar estas horas?', function(){
+    call('api_horaForaTreu', TOK, val('hFecha'), id).then(function(r){ pintaDia(r); msg('hForaMsg', 'Quitadas ✓', 'ok'); }, function(e){ msg('hForaMsg', e.message); });
+  });
+}
+
+// ---------- equipo del día (admins)
+var EQ = '';
+function abrirEquipo(iso){ EQ = iso || DIA_SEL || INI.avui; call('api_equip', TOK, EQ).then(pintaEquipo, function(e){ alert(e.message); }); }
+function equipoDia(n){ var p = EQ.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2] + n); abrirEquipo(d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2)); }
+var EQR = null, COBSEL = [];
+var DIES_CA = ['diumenge','dilluns','dimarts','dimecres','dijous','divendres','dissabte'];
+function waTextAnul(m, s, r){
+  var p = r.iso.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]), nom = m.charAt(0) + m.slice(1).toLowerCase();
+  return 'Hola ' + nom + '! 👋\n\n🚫 El *' + DIES_CA[d.getDay()] + ' ' + p[2] + '/' + p[1] + '* NO hi ha *' + s.key + '* (' + s.hora + ').' +
+    (s.motiu ? '\nMotiu: ' + s.motiu + '.' : '') + '\n\nJa ho tens a l\'app de monitors 📱 ' + (r.url || '') + '\nGràcies! 💛🖤';
+}
+function anulaEq(i, desfer){
+  var s = EQR.sessions[i];
+  var fes = function(motiu){ call('api_anulaEquip', TOK, EQR.iso, s.key, motiu || '', !!desfer).then(pintaEquipo, function(e){ alert(e.message); }); };
+  if (desfer) return confirma('¿Quitar la anulación de «' + s.key + '»? La sesión volverá a salir normal.', function(){ fes(''); });
+  var box = $('anu' + i); if (!box) return;
+  if (!box.classList.contains('hide')) { box.classList.add('hide'); return; }
+  box.innerHTML = '<label style="font-size:13px;color:var(--gris)">Motivo (sale en el aviso a los monitores)</label><input id="anuM' + i + '" placeholder="Ej.: Campeonato de España" style="margin:4px 0 8px">' +
+    '<button class="btn" style="padding:11px;font-size:14px;background:var(--rojo);color:#fff" onclick="anulaOk(' + i + ')">🚫 Sí, anular este entreno</button>';
+  box.classList.remove('hide'); var inp = $('anuM' + i); if (inp) inp.focus();
+}
+function anulaOk(i){
+  var s = EQR.sessions[i], m = ($('anuM' + i) || {}).value || '';
+  call('api_anulaEquip', TOK, EQR.iso, s.key, m.trim() || 'Anul·lat', false).then(pintaEquipo, function(e){ alert(e.message); });
+}
+var AVR = null;
+function abrirAvisos(){ ir('avisos'); $('avMsg').innerHTML = ''; if (!$('avFecha').value) $('avFecha').value = INI.hoy || INI.avui; call('api_avisos', TOK).then(pintaAvisos, function(e){ alert(e.message); }); }
+function pintaAvisos(r){
+  AVR = r;
+  $('avLlista').innerHTML = r.llista.length ? r.llista.map(function(a, i){ return '<div class="ned"><div><b>' + esc(fechaTxt(a.iso)) + '</b> · ' + esc(a.nom) + (a.motiu ? '<small>' + esc(a.motiu) + '</small>' : '') + '<small>avisado por ' + esc(a.per) + '</small></div><button class="link" onclick="quitaAviso(' + i + ')">quitar</button></div>'; }).join('') : '<div style="color:var(--gris)">No hay avisos de faltas próximos.</div>';
+}
+// buscador de nombres sin importar acentos ni mayúsculas («claudia grane» → Clàudia Grané Ruiz)
+function nomsQueEncaixen(q){
+  var w = norm(q).split(' ').filter(String); if (!w.length || !AVR) return [];
+  return AVR.noms.filter(function(n){ var t = norm(n).split(' '); return w.every(function(x){ return t.some(function(y){ return y.indexOf(x) === 0; }); }); });
+}
+function sugAvis(){
+  var q = val('avNom').trim(), box = $('avSug');
+  if (q.length < 2) { box.innerHTML = ''; return; }
+  var c = nomsQueEncaixen(q);
+  if (c.length === 1 && norm(c[0]) === norm(q)) { box.innerHTML = ''; return; }
+  box.innerHTML = c.slice(0, 8).map(function(n){ return '<button type="button" onclick="triaAvis(this)" data-n="' + esc(n) + '">' + esc(n) + '</button>'; }).join('') +
+    (c.length ? '' : '<div style="color:var(--gris);font-size:13px">No encuentro ningún nadador con ese nombre.</div>');
+}
+function triaAvis(b){ $('avNom').value = b.getAttribute('data-n'); $('avSug').innerHTML = ''; }
+function guardaAviso(){
+  var nom = val('avNom').trim(), d = val('avFecha');
+  if (AVR && nom && AVR.noms.indexOf(nom) < 0) { var c = nomsQueEncaixen(nom); if (c.length === 1) { nom = c[0]; $('avNom').value = nom; } }   // escrito sin acentos: el bueno
+  $('avSug').innerHTML = '';
+  if (!d || !nom) return msg('avMsg', 'Pon el día y el nombre.');
+  if (AVR && AVR.noms.indexOf(nom) < 0) return confirma('«' + nom + '» no está en ningún grupo. ¿Guardar igualmente?', function(){ envia(); });
+  envia();
+  function envia(){ call('api_avisFalta', TOK, d, nom, val('avMotiu')).then(function(r){ $('avNom').value = ''; $('avMotiu').value = ''; msg('avMsg', 'Aviso guardado ✓', 'ok'); pintaAvisos(r); }, function(e){ msg('avMsg', e.message); }); }
+}
+function quitaAviso(i){ var a = AVR.llista[i]; confirma('¿Quitar el aviso de ' + a.nom + ' (' + fechaTxt(a.iso) + ')?', function(){ call('api_avisTreu', TOK, a.fila, a.nom).then(pintaAvisos, function(e){ alert(e.message); }); }); }
+function waTextCob(m, s, r){
+  var p = r.iso.split('-'), d = new Date(+p[0], +p[1] - 1, +p[2]), nom = m.charAt(0) + m.slice(1).toLowerCase();
+  return 'Hola ' + nom + '! 👋\n\n📌 El *' + DIES_CA[d.getDay()] + ' ' + p[2] + '/' + p[1] + '* et toca cobrir *' + s.key + '* (' + s.hora + ')' +
+    (s.habitual ? ' en lloc de ' + s.habitual.charAt(0) + s.habitual.slice(1).toLowerCase() : '') + '.\n\nJa ho tens a l\'app de monitors 📱 ' + (r.url || '') + '\nGràcies! 💛🖤';
+}
+function abreCob(i){
+  var s = EQR.sessions[i], box = $('cob' + i);
+  COBSEL = s.mons.filter(function(m){ return s.falten.indexOf(m) < 0; });
+  box.innerHTML = '<div style="font-size:13px;color:var(--gris);margin:10px 0 6px">¿Quién hace «' + esc(s.key) + '» el ' + esc(fechaTxt(EQR.iso)) + '? (puedes marcar varios)</div><div class="opc" id="cobOpc' + i + '">' +
+    EQR.noms.map(function(n){ var falta = s.falten.indexOf(n) >= 0;
+      return '<button type="button" class="' + (COBSEL.indexOf(n) >= 0 ? 'on' : '') + '" ' + (falta ? 'disabled style="opacity:.4"' : '') + ' onclick="togCob(this,\'' + n.replace(/'/g, '') + '\')">' + esc(n) + (falta ? ' (falta)' : '') + '</button>'; }).join('') + '</div>' +
+    '<div class="fila"><button class="btn sec" onclick="$(\'cob' + i + '\').classList.add(\'hide\')">Cancelar</button><button class="btn" onclick="guardaCob(' + i + ',false)">Guardar</button></div>' +
+    (s.canvi ? '<button class="link" onclick="guardaCob(' + i + ',true)">↩️ Volver a lo habitual (' + esc(s.habitual || '—') + ')</button>' : '');
+  box.classList.remove('hide');
+}
+function togCob(b, n){ var k = COBSEL.indexOf(n); if (k >= 0) COBSEL.splice(k, 1); else COBSEL.push(n); b.classList.toggle('on'); }
+function guardaCob(i, treure){
+  var s = EQR.sessions[i];
+  call('api_cobertura', TOK, EQR.iso, s.key, COBSEL, treure).then(pintaEquipo, function(e){ alert(e.message); });
+}
+function pintaEquipo(r){
+  EQ = r.iso; EQR = r; ir('equip');
+  var f = fechaTxt(r.iso); $('eqTit').textContent = (r.iso === r.hoy ? 'Hoy, ' + f : f.charAt(0).toUpperCase() + f.slice(1));
+  var pasado = r.iso <= r.hoy;
+  $('eqSes').innerHTML = (r.absents.length ? '<div class="aviso">⚠️ <b>Este día falta:</b> ' + r.absents.map(function(a){ return esc(a.monitor) + (a.motiu ? ' (' + esc(a.motiu) + ')' : ''); }).join(' · ') + '</div>' : '') +
+    (r.sessions.map(function(s, i){
+      var c = colorDe({ nom: s.key, nivell: (s.key.split(' · ')[1] || ''), gestio: s.gestio }), st = '';
+      if (s.anulada) st = '<span class="estado" style="background:#FEE2E2;color:#B91C1C">🚫 ANULADA' + (s.motiu ? ' · ' + esc(s.motiu) : '') + '</span>';
+      else if (s.falten.length) st = '<span class="estado rev">⚠️ falta ' + esc(s.falten.join(', ')) + (s.confirmada ? ' · cubierta por ' + esc(s.confirmada) : ' · ¿quién cubre?') + '</span>';
+      else if (s.canvi && !s.confirmada) st = '<span class="estado p">🔁 este día la hace ' + esc(s.mons.join(', ')) + '</span>';
+      else if (s.confirmada) st = '<span class="estado ok">✓ ' + esc(s.confirmada) + '</span>';
+      else if (!s.mons.length) st = '<span class="estado rev">sin monitor asignado</span>';
+      else if (pasado && !s.gestio) st = '<span class="estado p">⏳ sin confirmar</span>';
+      return '<div class="card grupo" style="border-left-color:' + c[1] + ';' + (s.anulada && !s.propia ? 'opacity:.6' : '') + '"><div class="h">' + esc(s.hora) + '</div><div class="t">' + esc(s.key) + '</div>' +
+        '<div style="font-size:14px;margin:4px 0">👤 ' + (s.mons.length ? esc(s.mons.join(', ')) : '—') + (s.canvi ? ' <span style="color:var(--gris);font-size:12px">(habitual: ' + esc(s.habitual || '—') + ')</span>' : '') + '</div>' + st +
+        (s.canvi ? s.mons.map(function(m){ return '<a class="btn" target="_blank" style="margin-top:8px;padding:10px;font-size:14px;background:#25D366;color:#fff;text-align:center;text-decoration:none" href="' +
+          waLink((r.tels || {})[m] || '', waTextCob(m, s, r)) + '">💬 Avisar a ' + esc(m) + ' por WhatsApp</a>'; }).join('') : '') +
+        (s.anulada && s.propia ? s.mons.map(function(m){ return '<a class="btn" target="_blank" style="margin-top:8px;padding:10px;font-size:14px;background:#25D366;color:#fff;text-align:center;text-decoration:none" href="' +
+          waLink((r.tels || {})[m] || '', waTextAnul(m, s, r)) + '">💬 Avisar a ' + esc(m) + ': no hay entreno</a>'; }).join('') +
+          '<button class="btn sec" style="margin-top:10px;padding:11px;font-size:14px" onclick="anulaEq(' + i + ', true)">↩️ Deshacer: sí hay entreno</button>' : '') +
+        (s.anulada || s.gestio ? '' : '<button class="btn sec" style="margin-top:10px;padding:11px;font-size:14px;background:#FEE2E2;color:#B91C1C" onclick="anulaEq(' + i + ')">🚫 Anular este entreno</button><div id="anu' + i + '" class="hide" style="margin-top:8px"></div>') +
+        (s.anulada ? '' : '<button class="btn sec" style="margin-top:10px;padding:11px;font-size:14px' + (s.falten.length && !s.canvi ? ';background:var(--amarillo);color:var(--negro)' : '') + '" onclick="abreCob(' + i + ')">' +
+          (s.falten.length && !s.canvi ? '👉 Elegir quién cubre' : '✏️ Cambiar quién la hace este día') + '</button><div id="cob' + i + '" class="hide"></div>') + '</div>';
+    }).join('') || '<div class="msg info">Este día no hay sesiones.</div>');
+  $('eqProx').innerHTML = r.properes.length ? r.properes.map(function(a){
+    return '<div class="g"><div><b>' + esc(fechaTxt(a.iso)) + '</b> · ' + esc(a.monitor) + '<small>' + (a.tipus === 'club' ? '🏆 fuera con el club' : '🚫 no viene') + (a.motiu ? ' — ' + esc(a.motiu) : '') + '</small></div>' +
+      '<button style="background:#E5E7EB;color:#111" onclick="abrirEquipo(\'' + a.iso + '\')">Ver día</button></div>'; }).join('') : '<div style="color:var(--gris);font-size:14px">No hay ausencias avisadas.</div>';
+}
+
+// ---------- resumen del mes
+var RES = null, RMES = '';
+var MESOS_TXT = { SETEMBRE:'septiembre', OCTUBRE:'octubre', NOVEMBRE:'noviembre', DESEMBRE:'diciembre', GENER:'enero', FEBRER:'febrero', 'MARÇ':'marzo', ABRIL:'abril', MAIG:'mayo', JUNY:'junio' };
+function mesTxt(m){ return MESOS_TXT[m] || m; }
+function eur(x){ return (Number(x) || 0).toFixed(2).replace('.', ',') + ' €'; }
+function hrs(x){ return String(Math.round((Number(x) || 0) * 10) / 10).replace('.', ',') + ' h'; }
+function chipsMes(id, lista, actual, fn){
+  $(id).innerHTML = lista.map(function(m){ return '<button class="' + (m === actual ? 'on' : '') + '" onclick="' + fn + '(\'' + m + '\')">' + esc(mesTxt(m)) + '</button>'; }).join('');
+  var on = $(id).querySelector('.on'); if (on) on.scrollIntoView({ inline: 'center', block: 'nearest' });
+}
+function abrirResumen(mes){
+  call('api_resum', TOK).then(function(r){ RES = r; ir('resum'); pintaResumen(mes || r.actual); }, function(e){ alert(e.message); });
+}
+function pintaResumen(mes){
+  RMES = mes;
+  var M = RES.mesos.filter(function(x){ return x.mes === mes; })[0];
+  if (!M) { M = RES.mesos[RES.mesos.length - 1]; RMES = M ? M.mes : ''; }
+  chipsMes('rMeses', RES.mesos.map(function(x){ return x.mes; }), RMES, 'pintaResumen');
+  if (!M) { $('rDatos').innerHTML = 'No hay datos.'; return; }
+  var d = M.dades || { hPisc:0, hFora:0, hores:0, km:0, eKm:0, tiq:0, eHores:0, total:0 };
+  $('rDatos').innerHTML = '<h3 style="margin-top:0">' + esc(mesTxt(M.mes)) + '</h3><table class="tabla">' +
+    '<tr><td>Horas de piscina</td><td>' + hrs(d.hPisc) + '</td></tr>' +
+    '<tr><td>Horas de competición / fuera</td><td>' + hrs(d.hFora) + '</td></tr>' +
+    '<tr><td><b>Total horas</b></td><td><b>' + hrs(d.hores) + '</b></td></tr>' +
+    '<tr><td>Importe de las horas</td><td>' + eur(d.eHores) + '</td></tr>' +
+    '<tr><td>Desplazamiento (' + String(d.km).replace('.', ',') + ' km)</td><td>' + eur(d.eKm) + '</td></tr>' +
+    '<tr><td>Tiquets</td><td>' + eur(d.tiq) + '</td></tr>' +
+    '<tr class="tot"><td>TOTAL</td><td>' + eur(d.total) + '</td></tr></table>';
+  $('rSem').innerHTML = M.setmanes.map(function(w){ return '<tr><td>Semana ' + esc(w.dies) + '</td><td>' + hrs(w.h) + '</td></tr>'; }).join('') ||
+    '<tr><td>Sin semanas</td><td></td></tr>';
+  var v = M.val, h = '';
+  if (v) {
+    var cambio = Math.abs(v.import - d.total) > 0.005;
+    h = '<div class="card" style="border-left:8px solid var(--amarillo)"><b>📩 Resumen enviado por Ilona</b> (' + esc(v.enviat) + ')<br>' +
+      (v.missatge ? '<div style="margin:6px 0;font-style:italic">«' + esc(v.missatge) + '»</div>' : '') +
+      'Importe enviado: <b>' + eur(v.import) + '</b>' + (cambio ? '<div class="msg info">Desde que se envió ha cambiado: ahora sale ' + eur(d.total) + '.</div>' : '') +
+      '<div style="margin-top:8px">' + (v.estat === 'Correcte' ? '<span class="estado ok">✅ Lo has confirmado</span>' : v.estat === 'Revisar' ? '<span class="estado rev">✍️ Has pedido revisar</span>' : '<span class="estado p">⏳ Pendiente de tu confirmación</span>') +
+      (v.comentari ? '<div style="font-size:13px;margin-top:4px">Tu comentario: ' + esc(v.comentari) + '</div>' : '') + '</div>' +
+      (v.estat === 'Pendent' ? '<button class="btn verde" onclick="responde(true)">✅ Está todo correcto</button>' +
+        '<button class="btn sec" onclick="mostrar(\'rCom\')">✍️ Hay algo que no está bien</button>' +
+        '<div id="rCom" class="hide"><label>¿Qué falta o qué está mal?</label><textarea id="rComTxt" rows="3"></textarea><button class="btn" onclick="responde(false)">Enviar a Ilona</button></div>'
+        : '<button class="link" onclick="this.nextSibling.classList.remove(\'hide\')">Cambiar mi respuesta</button><div class="hide"><button class="btn verde" onclick="responde(true)">✅ Está todo correcto</button><label>O explica qué está mal</label><textarea id="rComTxt" rows="3"></textarea><button class="btn" onclick="responde(false)">Enviar a Ilona</button></div>') +
+      '</div>';
+  }
+  $('rVal').innerHTML = h;
+}
+function responde(ok){
+  var c = $('rComTxt') ? $('rComTxt').value : '';
+  call('api_respon', TOK, RMES, ok, c).then(function(r){ RES = r; pintaResumen(RMES); alert(ok ? '¡Gracias! Ilona ya ve que está correcto.' : 'Enviado. Ilona lo revisará.'); }, function(e){ alert(e.message); });
+}
+
+// ---------- admin: enviar resúmenes
+var AMES = '';
+function abrirAdmin(mes){
+  var m = mes || (RES && RES.actual) || '';
+  var go = function(mm){ AMES = mm; call('api_adminResum', TOK, mm).then(pintaAdmin, function(e){ alert(e.message); }); };
+  if (m) { ir('admin'); go(m); }
+  else call('api_resum', TOK).then(function(r){ RES = r; ir('admin'); go(r.actual); }, function(e){ alert(e.message); });
+}
+function pintaAdmin(r){
+  AMES = r.mes;
+  chipsMes('aMeses', Object.keys(MESOS_TXT), r.mes, 'abrirAdmin');
+  var tot = 0;
+  $('aTabla').innerHTML = '<tr><td><b>Monitor/a</b></td><td><b>Estado</b></td><td><b>Ahora</b></td></tr>' + r.monitors.map(function(m){
+    tot += m.total;
+    var v = m.val, e = !v ? '<span style="color:var(--gris);font-size:12px">sin enviar</span>' :
+      (v.estat === 'Correcte' ? '<span class="estado ok">✅ Correcto</span>' : v.estat === 'Revisar' ? '<span class="estado rev">✍️ Revisar</span>' : '<span class="estado p">⏳ Pendiente</span>');
+    return '<tr><td>' + esc(m.nom) + '<small style="display:block;color:var(--gris)">' + hrs(m.hores) + (v ? ' · enviado ' + eur(v.import) : '') + '</small>' +
+      (v && v.comentari ? '<small style="display:block;color:var(--rojo)">«' + esc(v.comentari) + '»</small>' : '') + (m.canviat ? '<small style="display:block;color:#92400E">ha cambiado desde el envío</small>' : '') +
+      (v && m.tel ? '<a class="link" target="_blank" href="' + waLink(m.tel, waTextPersona(m, r)) + '">💬 Avisar por WhatsApp</a>' : '') +
+      '</td><td>' + e + '</td><td>' + eur(m.total) + '</td></tr>';
+  }).join('') + '<tr class="tot"><td>Total</td><td></td><td>' + eur(tot) + '</td></tr>';
+  ADM = r;
+  msg('aInfo', r.enviats != null ? 'Enviado a ' + r.enviats + ' monitores ✓. Ahora avísales por WhatsApp 👇' : '', 'ok');
+  $('aWa').classList.toggle('hide', !r.monitors.some(function(m){ return m.val; }));
+}
+var ADM = null;
+var MESOS_CA = { SETEMBRE:'setembre', OCTUBRE:'octubre', NOVEMBRE:'novembre', DESEMBRE:'desembre', GENER:'gener', FEBRER:'febrer', 'MARÇ':'març', ABRIL:'abril', MAIG:'maig', JUNY:'juny' };
+function waLink(tel, txt){ var t = String(tel || '').replace(/[^\d]/g, ''); if (t.length === 9) t = '34' + t; return 'https://api.whatsapp.com/send?' + (t ? 'phone=' + t + '&' : '') + 'text=' + encodeURIComponent(txt); }
+function waTextGrup(){
+  return '🏊 *CN Navàs · Monitors*\n\n📩 Ja teniu a l\'app el *resum de ' + (MESOS_CA[AMES] || AMES) + '* (hores, km i tiquets).\n' +
+    (val('aMsg') ? '\n' + val('aMsg') + '\n' : '') + '\n👉 Entreu, reviseu-lo i confirmeu que està bé (o digueu què falta):\n' + (ADM && ADM.url || '');
+}
+function waTextPersona(m, r){
+  return 'Hola ' + m.nom.charAt(0) + m.nom.slice(1).toLowerCase() + '! 👋\n\n📩 Tens a l\'app el *resum de ' + (MESOS_CA[r.mes] || r.mes) + '*: *' + eur(m.val.import) + '*.\n' +
+    'Revisa-ho i confirma-ho, si us plau:\n' + (r.url || '');
+}
+function waGrupo(){ window.open(waLink('', waTextGrup()), '_blank'); }
+function enviarResumen(){
+  confirma('¿Enviar el resumen de ' + mesTxt(AMES) + ' a todos los monitores con horas o gastos?\nCada uno verá solo lo suyo.', function(){
+    call('api_enviaResum', TOK, AMES, val('aMsg'), null).then(pintaAdmin, function(e){ alert(e.message); });
+  });
+}
+
+// ---------- informes de cursets (v69 · per blocs, escala de 4)
+var INF = null, INFG = 0, INFN = 0, INFV = {}, INFNV = -1;
+var INF_CURT = ['Encara no', 'Amb ajuda', 'Gairebé', 'Sol'];
+var INF_COL = { 1: '#FEE2E2', 2: '#FEF3C7', 3: '#DCFCE7', 4: '#86EFAC' };
+function abrirInformes(){ call('api_informes', TOK).then(function(r){ INF = r; pintaInfGrups(); ir('inf'); }, function(e){ alert(e.message); }); }
+function infItems(nv){ var o = []; (INF.banc[nv] || []).forEach(function(b){ b.items.forEach(function(x){ o.push(x); }); }); return o; }
+function infCompte(vals, nv){ var r = { m: 0, t: 0, e: 0, te: 0 }; infItems(nv).forEach(function(x){ var v = +vals[x.id] || 0; r.t++; if (v) r.m++; if (x.star) { r.te++; if (v === 4) r.e++; } }); return r; }
+function infFet(n){ if (n.nivell < 0) return false; var r = infCompte(n.vals || {}, n.nivell); return r.t > 0 && r.m === r.t; }
+function pintaInfGrups(){
+  $('infCab').innerHTML = esc(INF.trimestre) + '. Para cada niño/a, valora los ítems de su nivel por bloques: <b>Encara no · Amb ajuda · Gairebé sempre · Ho fa sol</b>. Los ⭐ son los criterios para pasar de nivel. Solo se imprimen los informes completos.';
+  $('infGrups').innerHTML = INF.grups.length ? INF.grups.map(function(g, i){
+    var fets = g.nens.filter(infFet).length, c = g.particular ? ['#111111', '#FFFFFF'] : colorDe({ nivell: 'Nivell ' + g.nivell, nom: g.key });
+    return '<button class="ses" style="border-left-color:' + c[1] + ';background:' + c[2] + '" onclick="infGrup(' + i + ')"><span class="hh">' + (g.particular ? '👤' : 'N' + g.nivell) + '</span><div>' + esc(g.key) +
+      '<small>' + esc(g.hora) + (INF.admin && g.mons ? ' · ' + esc(g.mons) : '') + '</small></div><span class="mon"><b style="font-size:14px;color:' + (fets === g.nens.length && fets ? 'var(--verde)' : '#111') + '">' + fets + ' / ' + g.nens.length + '</b><br>hechos</span></button>';
+  }).join('') : '<div class="msg info">No tienes ningún grupo de cursets asignado.</div>';
+}
+function infGrup(i){
+  INFG = i; var g = INF.grups[i];
+  if (!g.nens.length) return alert('Este grupo no tiene niños en Assignacions.');
+  var fets = g.nens.filter(infFet).length;
+  $('ilTit').textContent = g.key; $('ilSub').textContent = (g.particular ? 'Clase particular' : 'Nivell ' + g.nivell) + ' · ' + g.hora + ' · ' + fets + ' de ' + g.nens.length + ' hechos';
+  $('ilSeg').classList.toggle('hide', fets === g.nens.length);
+  $('ilNens').innerHTML = g.nens.map(function(n, k){
+    var r = n.nivell >= 0 ? infCompte(n.vals || {}, n.nivell) : { m: 0, t: 0, e: 0, te: 0 }, ok = infFet(n);
+    return '<div class="ned" style="cursor:pointer;' + (ok ? '' : r.m ? 'background:#FEF3C7;border-color:#F5C400' : 'background:#fff;border-color:#E5E7EB') + '" onclick="infObre(' + k + ')"><div>' + esc(n.nom) +
+      '<small>' + (ok ? 'Hecho · ⭐ ' + r.e + '/' + r.te : r.m ? r.m + ' de ' + r.t + ' marcados' : 'Pendiente') + (n.obs ? ' · 💬' : '') + '</small></div><span class="e">' + (ok ? '✓' : '›') + '</span></div>';
+  }).join('');
+  ir('inflli');
+}
+function infSeguent(){ var g = INF.grups[INFG], k = g.nens.findIndex(function(n){ return !infFet(n); }); infObre(k < 0 ? 0 : k); }
+function infObre(k){
+  var g = INF.grups[INFG], n = g.nens[k]; INFN = k; INFV = Object.assign({}, n.vals || {}); INFNV = g.particular ? n.nivell : g.nivell;
+  $('inTit').textContent = n.nom; $('inSub').textContent = g.key + ' · ' + (k + 1) + ' de ' + g.nens.length;
+  $('inPrev').disabled = k === 0; $('inNext').disabled = k === g.nens.length - 1;
+  $('inObs').value = n.obs || ''; msg('inMsg', '');
+  pintaInfCrits(); ir('infnen'); window.scrollTo(0, 0);
+}
+function infNivell(nv){
+  if (INFNV >= 0 && INFNV !== nv && Object.keys(INFV).length) return confirma('Si cambias el nivel se borran las respuestas marcadas. ¿Seguir?', function(){ INFV = {}; INFNV = nv; pintaInfCrits(); });
+  INFNV = nv; pintaInfCrits();
+}
+function infBotons(id){
+  return '<div class="opc inf4" data-it="' + id + '">' + INF_CURT.map(function(e, j){ var v = j + 1, on = +INFV[id] === v;
+    return '<button type="button" data-v="' + v + '"' + (on ? ' class="on" style="background:' + INF_COL[v] + ';color:#111;border-color:#111"' : '') + ' onclick="infTria(\'' + id + '\',' + v + ')">' + esc(e) + '</button>'; }).join('') + '</div>';
+}
+function pintaInfCrits(){
+  var g = INF.grups[INFG], sel = '';
+  if (g.particular) sel = '<div class="q"><div class="tit">Nivel con el que se valora</div><div style="font-size:12px;color:var(--gris);margin-bottom:6px">En las clases particulares, elige el nivel que mejor encaje con lo que está trabajando.</div><div class="opc">' +
+    [0, 1, 2, 3].map(function(n){ return '<button type="button" class="' + (INFNV === n ? 'on' : '') + '" onclick="infNivell(' + n + ')">Nivell ' + n + '</button>'; }).join('') + '</div></div>';
+  if (INFNV < 0) { $('inCrits').innerHTML = sel; return; }
+  $('inCrits').innerHTML = sel + '<div id="inCompte" style="position:sticky;top:0;z-index:2;background:#fff;padding:6px 0;font-size:13px;border-bottom:1px solid #E5E7EB;margin-bottom:8px"></div>' +
+    '<div style="font-size:12px;color:var(--gris);margin-bottom:10px">Sol = Ho fa sol · Gairebé = Gairebé sempre · ⭐ = criterio para pasar de nivel</div>' +
+    INF.banc[INFNV].map(function(b){
+      return '<div style="margin:14px 0 4px;padding-top:8px;border-top:2px solid #111"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:15px">' + esc(b.titol) + '</b>' +
+        '<button type="button" class="btn sec" style="width:auto;margin:0;padding:6px 10px;font-size:12px" onclick="infBloc(\'' + b.id + '\')">Todo «Sol»</button></div>' +
+        '<div style="font-size:12px;color:var(--gris);font-style:italic;margin:2px 0 8px">' + esc(b.ctx) + '</div>' +
+        b.items.map(function(x){ return '<div class="q" style="margin-bottom:10px"><div style="font-size:14px;margin-bottom:5px">' + (x.star ? '⭐ ' : '') + esc(x.txt) + '</div>' + infBotons(x.id) + '</div>'; }).join('') + '</div>';
+    }).join('');
+  infPintaCompte();
+}
+function infPintaCompte(){
+  var r = infCompte(INFV, INFNV), el = $('inCompte'); if (!el) return;
+  el.innerHTML = '<b>' + r.m + ' de ' + r.t + '</b> marcados · ⭐ ' + r.e + ' de ' + r.te + ' «Sol»' + (r.m === r.t ? ' · <b style="color:var(--verde)">Completo ✓</b>' : '');
+}
+function infTria(id, v){
+  if (+INFV[id] === v) delete INFV[id]; else INFV[id] = v;
+  var box = document.querySelector('.inf4[data-it="' + id + '"]');
+  if (box) box.querySelectorAll('button').forEach(function(b){ var bv = +b.getAttribute('data-v'), on = +INFV[id] === bv;
+    b.className = on ? 'on' : ''; b.style.cssText = on ? 'background:' + INF_COL[bv] + ';color:#111;border-color:#111' : ''; });
+  infPintaCompte();
+}
+function infBloc(bid){
+  var b = (INF.banc[INFNV] || []).filter(function(x){ return x.id === bid; })[0]; if (!b) return;
+  b.items.forEach(function(x){ if (!INFV[x.id]) INFV[x.id] = 4; });
+  pintaInfCrits();
+}
+function infDesa(seg){
+  var g = INF.grups[INFG], n = g.nens[INFN], obs = val('inObs');
+  if (INFNV < 0) return msg('inMsg', 'Elige primero el nivel con el que se valora.');
+  var r = infCompte(INFV, INFNV), falten = r.t - r.m;
+  var fes = function(){
+    call('api_informeDesa', TOK, g.key, n.nom, INFV, obs, INFNV).then(function(){
+      n.vals = Object.assign({}, INFV); n.obs = obs; n.nivell = INFNV;
+      if (seg && INFN < g.nens.length - 1) infObre(INFN + 1); else infGrup(INFG);
+    }, function(e){ msg('inMsg', e.message); });
+  };
+  if (falten && r.m) return confirma('Faltan ' + falten + ' ítems por marcar. Se guarda, pero el informe no se imprimirá hasta que esté completo. ¿Guardar?', fes);
+  fes();
+}
+function infMou(d){ var g = INF.grups[INFG], k = INFN + d; if (k >= 0 && k < g.nens.length) infObre(k); }
+
+// ---------- gastos
+function abrirGastos(){
+  $('gFecha').value = INI.avui;
+  $('gConcepte').innerHTML = INI.conceptes.map(function(c){ return '<option>' + esc(c) + '</option>'; }).join('');
+  pagaPor(false); ir('gastos'); call('api_gastos', TOK).then(pintaGastos, function(e){ msg('gMsg', e.message); });
+}
+function pintaGastos(l){
+  $('gLista').innerHTML = l.length ? l.map(function(g){
+    var p = [g.hores ? g.hores + ' h' : '', g.km ? g.km + ' km' : '', g.tiquets ? g.tiquets + ' €' : '', g.club ? '💳 tarjeta club' + (g.impClub ? ' ' + g.impClub + ' €' : '') : ''].filter(String).join(' · ');
+    return '<div class="g"><div>' + esc(g.fecha) + ' · <b>' + esc(g.concepte) + '</b>' + (g.tiq ? ' 📎' : '') + '<small>' + esc(g.detall) + ' ' + esc(p) + '</small></div>' +
+      '<button onclick="borraGasto(\'' + esc(g.id) + '\')">Borrar</button></div>';
+  }).join('') : '<div style="color:var(--gris);font-size:14px">Todavía no hay gastos.</div>';
+}
+function leeFichero(f){
+  return new Promise(function(ok, ko){
+    if (!f) return ok(null);
+    if (/pdf/.test(f.type)) {
+      if (f.size > 8e6) return ko(new Error('El PDF es demasiado grande (máx. 8 MB).'));
+      var r = new FileReader(); r.onload = function(){ ok({ b64: r.result.split(',')[1], mime: 'application/pdf' }); }; r.onerror = ko; r.readAsDataURL(f); return;
+    }
+    var img = new Image(), u = URL.createObjectURL(f);
+    img.onload = function(){
+      var k = Math.min(1, 1600 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+      ok({ b64: c.toDataURL('image/jpeg', 0.8).split(',')[1], mime: 'image/jpeg' });
+    };
+    img.onerror = function(){ ko(new Error('No puedo leer la imagen.')); }; img.src = u;
+  });
+}
+var GCLUB = false;
+function pagaPor(club){
+  GCLUB = club;
+  $('gPagaYo').classList.toggle('on', !club); $('gPagaClub').classList.toggle('on', club);
+  $('gPagaYo').style.background = club ? '' : 'var(--amarillo)'; $('gPagaClub').style.background = club ? 'var(--amarillo)' : '';
+  $('gClubInfo').classList.toggle('hide', !club);
+  $('gTiqL').textContent = club ? 'Importe (opcional)' : 'Tiquet €';
+}
+function guardaGasto(){
+  var g = { fecha: val('gFecha'), concepte: val('gConcepte'), detall: val('gDetall'), hores: val('gHores'), km: val('gKm'), tiquets: val('gTiq'), notes: val('gNotes'), club: GCLUB };
+  if (GCLUB && !$('gFile').files[0] && !g.tiquets) return msg('gMsg', 'Pon la foto del tiquet (y, si puedes, el importe).');
+  leeFichero($('gFile').files[0]).then(function(fx){ return call('api_gasto', TOK, g, fx); }).then(function(l){
+    ['gDetall','gHores','gKm','gTiq','gNotes','gFile'].forEach(function(i){ $(i).value = ''; });
+    msg('gMsg', GCLUB ? 'Tiquet guardado ✓ (pagado con la tarjeta del club)' : 'Guardado ✓', 'ok'); pagaPor(false); pintaGastos(l);
+  }, function(e){ msg('gMsg', e.message); });
+}
+function borraGasto(id){ confirma('¿Borrar este gasto?', function(){ call('api_borraGasto', TOK, id).then(pintaGastos, function(e){ msg('gMsg', e.message); }); }); }
+
+init();
+</script>
+</body>
+</html>
