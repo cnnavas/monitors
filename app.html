@@ -1,8 +1,9 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
+<link rel="preconnect" href="https://torre-cnn.tailadfdc2.ts.net">
 <script>
-/* v1 · App Monitors fora de Google (14/12/2026): imita google.script.run.
+/* v2 · App Monitors fora de Google (14/12/2026): imita google.script.run.
    Lectures → torre del club (memòria ràpida). Escriptures → Apps Script directe. Si la torre falla → Apps Script directe. */
 (function () {
   var API = "https://script.google.com/macros/s/AKfycbx3T4EjxOpf9WpPBaYu_PMOA2WC-3vECeqCW2AYCXelR_BszxR_3ZI2xsGdTVxCAa6r/exec";
@@ -18,7 +19,7 @@
   function provaTorre() {
     if (torreOk !== null) return Promise.resolve(torreOk);
     if (prova) return prova;
-    var ctl = window.AbortController ? new AbortController() : null, tm = setTimeout(function () { if (ctl) ctl.abort(); }, 1500);
+    var ctl = window.AbortController ? new AbortController() : null, tm = setTimeout(function () { if (ctl) ctl.abort(); }, 6000);
     prova = fetch(TORRE.replace(/\/mon$/, "") + "/salut", { cache: "no-store", credentials: "omit", signal: ctl ? ctl.signal : undefined })
       .then(function (r) { clearTimeout(tm); torreOk = r.ok; return torreOk; }, function () { clearTimeout(tm); return ko(); })
       .then(function (x) { prova = null; return x; });
@@ -50,6 +51,7 @@
       };
     } });
   }
+  provaTorre();   // v2: obre la connexió amb la torre només carregar la pàgina (al mòbil la primera connexió pot trigar uns segons)
   window.google = { script: {
     run: runner(null, null),
     url: { getLocation: function (cb) { var p = {}; new URLSearchParams(location.search).forEach(function (v, k) { p[k] = v; }); setTimeout(function () { cb({ parameter: p, hash: location.hash.slice(1) }); }, 0); } },
