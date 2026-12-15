@@ -353,7 +353,7 @@
     <div id="inMsg"></div>
     <button class="btn verde" onclick="infDesa(1)">💾 Guardar y siguiente →</button>
     <button class="btn sec" onclick="infDesa(0)">💾 Guardar y volver a la lista</button>
-    <button class="btn sec" onclick="infGrup(INFG)">← Lista sin guardar</button>
+    <button class="btn sec" onclick="infSurt()">← Volver a la lista</button>
   </section>
 
   <!-- GASTOS -->
@@ -1152,7 +1152,7 @@ function enviarResumen(){
 }
 
 // ---------- informes de cursets (v69 · per blocs, escala de 4)
-var INF = null, INFG = 0, INFN = 0, INFV = {}, INFNV = -1;
+var INF = null, INFG = 0, INFN = 0, INFV = {}, INFNV = -1, INF_ORIG = '';   // v70: INF_ORIG = com estava en obrir-lo (per saber si hi ha canvis)
 var INF_CURT = ['Encara no', 'Amb ajuda', 'Gairebé', 'Sol'];
 var INF_COL = { 1: '#FEE2E2', 2: '#FEF3C7', 3: '#DCFCE7', 4: '#86EFAC' };
 function abrirInformes(){ call('api_informes', TOK).then(function(r){ INF = r; pintaInfGrups(); ir('inf'); }, function(e){ alert(e.message); }); }
@@ -1186,6 +1186,7 @@ function infObre(k){
   $('inTit').textContent = n.nom; $('inSub').textContent = g.key + ' · ' + (k + 1) + ' de ' + g.nens.length;
   $('inPrev').disabled = k === 0; $('inNext').disabled = k === g.nens.length - 1;
   $('inObs').value = n.obs || ''; msg('inMsg', '');
+  INF_ORIG = infFoto();
   pintaInfCrits(); ir('infnen'); window.scrollTo(0, 0);
 }
 function infNivell(nv){
@@ -1233,14 +1234,32 @@ function infDesa(seg){
   var r = infCompte(INFV, INFNV), falten = r.t - r.m;
   var fes = function(){
     call('api_informeDesa', TOK, g.key, n.nom, INFV, obs, INFNV).then(function(){
-      n.vals = Object.assign({}, INFV); n.obs = obs; n.nivell = INFNV;
+      n.vals = Object.assign({}, INFV); n.obs = obs; n.nivell = INFNV; INF_ORIG = infFoto();
       if (seg && INFN < g.nens.length - 1) infObre(INFN + 1); else infGrup(INFG);
-    }, function(e){ msg('inMsg', e.message); });
+    }, function(e){ msg('inMsg', e.message); alert('⚠️ NO SE HA GUARDADO el informe de ' + n.nom + '.\n\n' + ((e && e.message) || e) + '\n\nVuelve a pulsar «Guardar».'); });
   };
   if (falten && r.m) return confirma('Faltan ' + falten + ' ítems por marcar. Se guarda, pero el informe no se imprimirá hasta que esté completo. ¿Guardar?', fes);
   fes();
 }
-function infMou(d){ var g = INF.grups[INFG], k = INFN + d; if (k >= 0 && k < g.nens.length) infObre(k); }
+// v70 · Les fletxes ‹ › i «Volver» ja no perden res: si hi ha canvis, primer es desa i després es canvia de nen/a.
+function infFoto(){ var o = {}; Object.keys(INFV).sort().forEach(function(k){ o[k] = INFV[k]; }); return JSON.stringify([o, INFNV, String(val('inObs') || '').trim()]); }
+function infCanvis(){ return infFoto() !== INF_ORIG; }
+function infDesaI(despres){
+  var g = INF.grups[INFG], n = g.nens[INFN], obs = val('inObs');
+  if (INFNV < 0) return msg('inMsg', 'Elige primero el nivel con el que se valora.');
+  call('api_informeDesa', TOK, g.key, n.nom, INFV, obs, INFNV).then(function(){
+    n.vals = Object.assign({}, INFV); n.obs = obs; n.nivell = INFNV; INF_ORIG = infFoto(); despres();
+  }, function(e){ alert('⚠️ NO SE HA GUARDADO el informe de ' + n.nom + '.\n\n' + ((e && e.message) || e) + '\n\nVuelve a pulsar «Guardar».'); });
+}
+function infMou(d){
+  var g = INF.grups[INFG], k = INFN + d; if (k < 0 || k >= g.nens.length) return;
+  if (!infCanvis()) return infObre(k);
+  infDesaI(function(){ infObre(k); });
+}
+function infSurt(){
+  if (!infCanvis()) return infGrup(INFG);
+  infDesaI(function(){ infGrup(INFG); });
+}
 
 // ---------- gastos
 function abrirGastos(){
